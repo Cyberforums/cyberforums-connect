@@ -3,7 +3,7 @@
  * Plugin Name: Cyberforums Connect
  * Plugin URI: https://meta.cyberforums.com/
  * Description: 将 WordPress 站点与赛博论坛（Discourse）标准化对接，提供文章评论挂载、社区帖子聚合区块与短代码、轻反馈入口及可选身份桥接。
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: WenPai / Cyberforums
@@ -20,10 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'CF_CONNECT_VERSION', '1.0.0' );
+define( 'CF_CONNECT_VERSION', '1.1.0' );
 define( 'CF_CONNECT_FILE', __FILE__ );
 define( 'CF_CONNECT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CF_CONNECT_URL', plugin_dir_url( __FILE__ ) );
+
+if ( is_readable( CF_CONNECT_DIR . 'lib/wenpai-admin-ui/php/load.php' ) ) {
+	require_once CF_CONNECT_DIR . 'lib/wenpai-admin-ui/php/load.php';
+}
 
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-settings.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-updater.php';

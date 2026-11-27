@@ -24,6 +24,7 @@ mkdir -p "${STAGE_DIR}" "${DIST_DIR}"
 WHITELIST=(
 	"cyberforums-connect.php"
 	"includes"
+	"lib"
 	"assets"
 	"README.md"
 	"LICENSE"

@@ -702,5 +702,37 @@ assert_true( isset( CF_Test_WP_Mock::$shortcodes['cyberforums_embed'] ), 'cyberf
 assert_true( isset( CF_Test_WP_Mock::$shortcodes['cyberforums_feedback'] ), 'cyberforums_feedback shortcode registered' );
 assert_true( isset( CF_Test_WP_Mock::$blocks['cyberforums/feed'] ), 'cyberforums/feed Gutenberg block registered' );
 
+// 7. Tier-A Kit v0.14.0 & Tab-scoped partial save preservation
+CF_Test_WP_Mock::reset();
+$kit_ver = trim( (string) file_get_contents( dirname( __DIR__ ) . '/lib/wenpai-admin-ui/VERSION' ) );
+assert_same( '0.14.0', $kit_ver, 'Vendored wenpai-admin-ui is 0.14.0' );
+CF_Test_WP_Mock::$options[ Cyberforums_Connect_Settings::OPTION_KEY ] = array(
+	'forum_url'             => 'https://meta.cyberforums.com',
+	'comments_enabled'      => true,
+	'feed_enabled'          => true,
+	'feedback_enabled'      => true,
+	'comments_mode'         => 'discourse_embed',
+	'feed_default_category' => 'windfonts',
+	'feed_cache_ttl'        => 900,
+	'feedback_category_id'  => 15,
+	'feedback_tags'         => 'wpslug,bug',
+	'whitelabel'            => true,
+);
+$settings_tab = new Cyberforums_Connect_Settings();
+$saved_general = $settings_tab->sanitize(
+	array(
+		'_active_tab'      => 'general',
+		'forum_url'        => 'https://meta.cyberforums.com',
+		'comments_enabled' => '1',
+		'feed_enabled'     => '1',
+		'feedback_enabled' => '1',
+	)
+);
+assert_same( 'discourse_embed', $saved_general['comments_mode'], 'Saving general tab preserves content tab comments_mode' );
+assert_same( 'windfonts', $saved_general['feed_default_category'], 'Saving general tab preserves content tab feed_default_category' );
+assert_same( 900, $saved_general['feed_cache_ttl'], 'Saving general tab preserves content tab feed_cache_ttl' );
+assert_same( 15, $saved_general['feedback_category_id'], 'Saving general tab preserves feedback tab category_id' );
+assert_same( true, $saved_general['whitelabel'], 'Saving general tab preserves feedback tab whitelabel' );
+
 echo "Tests completed: {$passed} passed, {$failed} failed.\n";
 exit( $failed > 0 ? 1 : 0 );
