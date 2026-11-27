@@ -1,0 +1,189 @@
+/* Cyberforums Connect - Frontend Styles */
+
+.cf-connect-feed,
+.cf-connect-comments,
+.cf-connect-feedback {
+	box-sizing: border-box;
+	font-weight: 400;
+	color: #1f2328;
+}
+
+.cf-connect-feed {
+	background-color: #ffffff;
+	border: 1px solid #d0d7de;
+	border-radius: 6px;
+	padding: 16px 20px;
+	margin: 20px 0;
+}
+
+.cf-connect-feed-header {
+	margin: 0 0 12px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid #eaeef2;
+}
+
+.cf-connect-feed-title {
+	margin: 0;
+	font-size: 16px;
+	line-height: 1.4;
+	font-weight: 400;
+	color: #1f2328;
+}
+
+.cf-connect-feed-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.cf-connect-feed-item {
+	padding: 10px 0;
+	border-bottom: 1px solid #eaeef2;
+}
+
+.cf-connect-feed-item:last-child {
+	border-bottom: 0;
+	padding-bottom: 0;
+}
+
+.cf-connect-feed-link {
+	display: inline-block;
+	color: #1f2328;
+	text-decoration: none;
+	font-size: 15px;
+	line-height: 1.5;
+	font-weight: 400;
+}
+
+.cf-connect-feed-link:hover,
+.cf-connect-feed-link:focus {
+	color: #0969da;
+	text-decoration: underline;
+}
+
+.cf-connect-feed-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 4px;
+	font-size: 13px;
+	line-height: 1.4;
+	color: #59636e;
+}
+
+.cf-connect-feed-tags {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.cf-connect-feed-tag {
+	display: inline-block;
+	padding: 1px 8px;
+	font-size: 12px;
+	line-height: 1.5;
+	color: #59636e;
+	background-color: #f6f8fa;
+	border: 1px solid #d0d7de;
+	border-radius: 4px;
+}
+
+.cf-connect-feed-footer {
+	margin-top: 12px;
+	padding-top: 10px;
+	border-top: 1px solid #eaeef2;
+}
+
+.cf-connect-feed-more {
+	display: inline-block;
+	font-size: 13px;
+	color: #0969da;
+	text-decoration: none;
+	font-weight: 400;
+}
+
+.cf-connect-feed-more:hover,
+.cf-connect-feed-more:focus {
+	text-decoration: underline;
+}
+
+.cf-connect-feed-fallback,
+.cf-connect-feed-empty {
+	padding: 8px 0;
+}
+
+.cf-connect-feed-message {
+	margin: 0 0 8px;
+	font-size: 14px;
+	color: #59636e;
+	font-weight: 400;
+}
+
+.cf-connect-comments {
+	margin: 28px 0;
+	padding: 20px;
+	background-color: #ffffff;
+	border: 1px solid #d0d7de;
+	border-radius: 6px;
+}
+
+.cf-connect-comments-heading {
+	margin: 0 0 14px;
+	font-size: 16px;
+	line-height: 1.4;
+	font-weight: 400;
+	color: #1f2328;
+}
+
+.cf-connect-comments-fallback {
+	margin: 10px 0 0;
+	font-size: 14px;
+	color: #59636e;
+}
+
+.cf-connect-feedback {
+	margin: 20px 0;
+}
+
+.cf-connect-feedback-link {
+	display: inline-flex;
+	align-items: center;
+	padding: 7px 14px;
+	font-size: 14px;
+	line-height: 1.4;
+	font-weight: 400;
+	color: #1f2328;
+	background-color: #f6f8fa;
+	border: 1px solid #d0d7de;
+	border-radius: 6px;
+	text-decoration: none;
+}
+
+.cf-connect-feedback-link:hover,
+.cf-connect-feedback-link:focus {
+	background-color: #eaeef2;
+	color: #1f2328;
+	text-decoration: none;
+}
+
+.cf-connect-block-preview {
+	padding: 16px 20px;
+	background-color: #f6f8fa;
+	border: 1px solid #d0d7de;
+	border-radius: 6px;
+	color: #1f2328;
+	font-weight: 400;
+}
+
+.cf-connect-block-preview-title {
+	margin: 0 0 6px;
+	font-size: 15px;
+	font-weight: 400;
+}
+
+.cf-connect-block-preview-meta {
+	margin: 0;
+	font-size: 13px;
+	color: #59636e;
+}
