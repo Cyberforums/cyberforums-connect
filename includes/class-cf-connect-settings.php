@@ -604,6 +604,9 @@ class Cyberforums_Connect_Settings {
 		if ( $has_shell ) {
 			Wenpai_Admin_Shell::page_head( $tab_titles[ $tab ][0], $tab_titles[ $tab ][1] );
 		}
+		if ( function_exists( 'settings_errors' ) ) {
+			settings_errors();
+		}
 		?>
 		<form method="post" action="options.php" class="wenpai-stack">
 			<?php settings_fields( 'cf_connect_settings_group' ); ?>
