@@ -1,0 +1,208 @@
+<?php
+/**
+ * Test sections 4-7: comments, updater, OIDC/blocks, Tier-A kit.
+ */
+
+// -----------------------------------------------------------------------------
+// 4. Comments Module: Conflict Guard & Mounting Modes
+// -----------------------------------------------------------------------------
+CF_Test_WP_Mock::reset();
+update_option(
+	Cyberforums_Connect_Settings::OPTION_KEY,
+	array(
+		'comments_enabled'      => true,
+		'comments_mode'         => 'product_comments',
+		'comments_post_types'   => array( 'post' ),
+		'comments_category_map' => "wpsss=15\nwindfonts=5",
+	)
+);
+CF_Test_WP_Mock::$current_post = (object) array(
+	'ID'         => 42,
+	'post_type'  => 'post',
+	'post_name'  => 'wpsss',
+	'post_title' => '文派智储使用指南',
+);
+
+$settings = new Cyberforums_Connect_Settings();
+$comments = new Cyberforums_Connect_Comments( $settings );
+
+$mounted = $comments->append_comments_container( '<p>正文</p>' );
+assert_true( false !== strpos( $mounted, 'data-cf-mode="product_comments"' ), 'Product comments container mounted' );
+assert_true( false !== strpos( $mounted, 'data-cf-category-id="15"' ), 'Mapped category ID resolved from post slug' );
+assert_true( false === strpos( $mounted, 'style=' ), 'Comments container has zero inline styles' );
+
+// Trigger conflict guard via filter.
+add_filter(
+	'cf_connect_comments_conflict',
+	function () {
+		return true;
+	}
+);
+$skipped = $comments->append_comments_container( '<p>正文</p>' );
+assert_same( '<p>正文</p>', $skipped, 'Conflict guard prevents duplicate comments mounting' );
+
+// Test discourse_embed mode without conflict.
+CF_Test_WP_Mock::$filters = array();
+update_option(
+	Cyberforums_Connect_Settings::OPTION_KEY,
+	array(
+		'comments_enabled'      => true,
+		'comments_mode'         => 'discourse_embed',
+		'comments_post_types'   => array( 'post' ),
+		'comments_category_map' => '{"wpsss":15}',
+	)
+);
+$embedded = $comments->append_comments_container( '<p>正文</p>' );
+assert_true( false !== strpos( $embedded, 'data-cf-mode="discourse_embed"' ), 'Discourse embed mode container rendered' );
+assert_true( false !== strpos( $embedded, 'id="discourse-comments"' ), 'Discourse embed mount element present' );
+
+// -----------------------------------------------------------------------------
+// 5. Updater: Package Host Allowlist, Version Check & Graceful Degradation
+// -----------------------------------------------------------------------------
+CF_Test_WP_Mock::reset();
+
+assert_true(
+	Cyberforums_Connect_Updater::is_allowed_package_url( 'https://downloads.feicode.com/Cyberforums/cyberforums-connect/v1.1.0/cyberforums-connect-v1.1.0.zip' ),
+	'Allowlist accepts downloads.feicode.com HTTPS'
+);
+assert_true(
+	Cyberforums_Connect_Updater::is_allowed_package_url( 'https://updates.wenpai.net/packages/cyberforums-connect-1.1.0.zip' ),
+	'Allowlist accepts updates.wenpai.net HTTPS'
+);
+assert_true(
+	! Cyberforums_Connect_Updater::is_allowed_package_url( 'http://downloads.feicode.com/pkg.zip' ),
+	'Allowlist rejects HTTP package URL'
+);
+assert_true(
+	! Cyberforums_Connect_Updater::is_allowed_package_url( 'https://evil.example.com/pkg.zip' ),
+	'Allowlist rejects untrusted domain'
+);
+assert_true(
+	! Cyberforums_Connect_Updater::is_allowed_package_url( 'https://downloads.feicode.com.evil.com/pkg.zip' ),
+	'Allowlist rejects subdomain spoofing'
+);
+assert_true(
+	! Cyberforums_Connect_Updater::is_allowed_package_url( 'https://user:pass@downloads.feicode.com/pkg.zip' ),
+	'Allowlist rejects embedded credentials'
+);
+
+$updater = new Cyberforums_Connect_Updater( dirname( __DIR__, 2 ) . '/cyberforums-connect.php', '1.0.0' );
+
+// Hijacked package URL in remote JSON must be ignored.
+CF_Test_WP_Mock::$http_queue[] = array(
+	'code' => 200,
+	'body' => json_encode(
+		array(
+			'version' => '1.2.0',
+			'package' => 'https://attacker.example.com/malware.zip',
+		)
+	),
+);
+$bad_update = $updater->check_update( false, array(), 'cyberforums-connect/cyberforums-connect.php' );
+assert_same( false, $bad_update, 'Updater rejects hijacked package URL' );
+
+// Valid update response.
+delete_transient( Cyberforums_Connect_Updater::TRANSIENT_KEY );
+CF_Test_WP_Mock::$http_queue[] = array(
+	'code' => 200,
+	'body' => json_encode(
+		array(
+			'version'      => '1.2.0',
+			'url'          => 'https://meta.cyberforums.com/c/cyberforums/14',
+			'package'      => 'https://downloads.feicode.com/Cyberforums/cyberforums-connect/v1.2.0/cyberforums-connect-v1.2.0.zip',
+			'tested'       => '6.7',
+			'requires_php' => '7.4',
+		)
+	),
+);
+$good_update = $updater->check_update( false, array(), 'cyberforums-connect/cyberforums-connect.php' );
+assert_true( is_array( $good_update ) && '1.2.0' === $good_update['version'], 'Updater returns valid newer release' );
+
+$plugin_info = $updater->plugin_info( false, 'plugin_information', (object) array( 'slug' => 'cyberforums-connect' ) );
+assert_true( is_object( $plugin_info ) && '1.2.0' === $plugin_info->version, 'plugins_api returns metadata from cache' );
+
+// -----------------------------------------------------------------------------
+// 6. OIDC Bridge Helpers & Gutenberg Block Registration
+// -----------------------------------------------------------------------------
+CF_Test_WP_Mock::reset();
+$settings = new Cyberforums_Connect_Settings();
+$oidc     = new Cyberforums_Connect_OIDC( $settings );
+
+assert_same( '', $oidc->login_url( 'https://site.example.com/account' ), 'OIDC login_url returns empty when disabled' );
+assert_same( '', $oidc->profile_url( 'feibisi' ), 'OIDC profile_url returns empty when disabled' );
+
+update_option(
+	Cyberforums_Connect_Settings::OPTION_KEY,
+	array(
+		'oidc_bridge_enabled' => true,
+		'deerlogin_sso_url'   => 'https://sso.deerlogin.com',
+		'forum_url'           => 'https://meta.cyberforums.com',
+	)
+);
+
+assert_same(
+	'https://sso.deerlogin.com/oauth2/authorize?redirect_uri=https%3A%2F%2Fsite.example.com%2Faccount',
+	$oidc->login_url( 'https://site.example.com/account' ),
+	'OIDC login_url builds authorize URL with safe redirect'
+);
+assert_same(
+	'https://sso.deerlogin.com/oauth2/authorize',
+	$oidc->login_url( 'http://localhost/evil' ),
+	'OIDC login_url strips unsafe localhost redirect'
+);
+assert_same(
+	'https://meta.cyberforums.com/u/feibisi',
+	$oidc->profile_url( 'feibisi' ),
+	'OIDC profile_url builds valid Discourse user URL'
+);
+assert_same(
+	'',
+	$oidc->profile_url( '../admin' ),
+	'OIDC profile_url rejects path traversal username'
+);
+
+// Shortcode & block registration check.
+$feed   = new Cyberforums_Connect_Feed( $settings );
+$blocks = new Cyberforums_Connect_Blocks( $settings, $feed );
+$feed->init();
+$blocks->register_blocks();
+$feedback = new Cyberforums_Connect_Feedback( $settings );
+$feedback->init();
+
+assert_true( isset( CF_Test_WP_Mock::$shortcodes['cyberforums_feed'] ), 'cyberforums_feed shortcode registered' );
+assert_true( isset( CF_Test_WP_Mock::$shortcodes['cyberforums_embed'] ), 'cyberforums_embed shortcode registered' );
+assert_true( isset( CF_Test_WP_Mock::$shortcodes['cyberforums_feedback'] ), 'cyberforums_feedback shortcode registered' );
+assert_true( isset( CF_Test_WP_Mock::$blocks['cyberforums/feed'] ), 'cyberforums/feed Gutenberg block registered' );
+
+// 7. Tier-A Kit v0.14.0 & Tab-scoped partial save preservation
+CF_Test_WP_Mock::reset();
+$kit_ver = trim( (string) file_get_contents( dirname( __DIR__, 2 ) . '/lib/wenpai-admin-ui/VERSION' ) );
+assert_same( '0.14.0', $kit_ver, 'Vendored wenpai-admin-ui is 0.14.0' );
+CF_Test_WP_Mock::$options[ Cyberforums_Connect_Settings::OPTION_KEY ] = array(
+	'forum_url'             => 'https://meta.cyberforums.com',
+	'comments_enabled'      => true,
+	'feed_enabled'          => true,
+	'feedback_enabled'      => true,
+	'comments_mode'         => 'discourse_embed',
+	'feed_default_category' => 'windfonts',
+	'feed_cache_ttl'        => 900,
+	'feedback_category_id'  => 15,
+	'feedback_tags'         => 'wpslug,bug',
+	'whitelabel'            => true,
+);
+$settings_tab = new Cyberforums_Connect_Settings();
+$saved_general = $settings_tab->sanitize(
+	array(
+		'_active_tab'      => 'general',
+		'forum_url'        => 'https://meta.cyberforums.com',
+		'comments_enabled' => '1',
+		'feed_enabled'     => '1',
+		'feedback_enabled' => '1',
+	)
+);
+assert_same( 'discourse_embed', $saved_general['comments_mode'], 'Saving general tab preserves content tab comments_mode' );
+assert_same( 'windfonts', $saved_general['feed_default_category'], 'Saving general tab preserves content tab feed_default_category' );
+assert_same( 900, $saved_general['feed_cache_ttl'], 'Saving general tab preserves content tab feed_cache_ttl' );
+assert_same( 15, $saved_general['feedback_category_id'], 'Saving general tab preserves feedback tab category_id' );
+assert_same( true, $saved_general['whitelabel'], 'Saving general tab preserves feedback tab whitelabel' );
+
