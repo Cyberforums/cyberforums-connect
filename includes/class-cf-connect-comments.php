@@ -160,20 +160,29 @@ class Cyberforums_Connect_Comments {
 			return '';
 		}
 
-		$mode        = (string) $this->settings->get( 'comments_mode', 'product_comments' );
-		$category_id = $this->resolve_category_id( $post );
-		$post_id     = (int) $post->ID;
-		$post_url    = function_exists( 'get_permalink' ) ? (string) get_permalink( $post_id ) : '';
-
-		wp_enqueue_style( 'cf-connect-frontend' );
-		wp_enqueue_script( 'cf-connect-comments' );
+		$mode         = (string) $this->settings->get( 'comments_mode', 'product_comments' );
+		$category_id  = $this->resolve_category_id( $post );
+		$post_id      = (int) $post->ID;
+		$post_url     = function_exists( 'get_permalink' ) ? esc_url_raw( (string) get_permalink( $post_id ) ) : '';
+		$container_id = $this->generate_container_id( $post_id );
 
 		if ( 'discourse_embed' === $mode ) {
+			$this->enqueue_comments_assets(
+				array(
+					'containerId' => $container_id,
+					'mode'        => 'discourse_embed',
+					'forumUrl'    => $forum_url,
+					'serviceUrl'  => '',
+					'embedUrl'    => $post_url,
+					'postId'      => $post_id,
+					'categoryId'  => $category_id,
+				)
+			);
+
 			$attrs = array(
+				'id'                  => $container_id,
 				'class'               => 'cf-connect-comments cf-connect-comments--discourse',
 				'data-cf-mode'        => 'discourse_embed',
-				'data-cf-forum'       => $forum_url,
-				'data-cf-embed-url'   => $post_url,
 				'data-cf-category-id' => $category_id > 0 ? (string) $category_id : '',
 			);
 			return $this->build_section_html(
@@ -191,11 +200,22 @@ class Cyberforums_Connect_Comments {
 			return '';
 		}
 
+		$this->enqueue_comments_assets(
+			array(
+				'containerId' => $container_id,
+				'mode'        => 'product_comments',
+				'forumUrl'    => $forum_url,
+				'serviceUrl'  => $service_url,
+				'embedUrl'    => $post_url,
+				'postId'      => $post_id,
+				'categoryId'  => $category_id,
+			)
+		);
+
 		$attrs = array(
+			'id'                  => $container_id,
 			'class'               => 'cf-connect-comments cf-connect-comments--widget',
 			'data-cf-mode'        => 'product_comments',
-			'data-cf-service'     => $service_url,
-			'data-cf-forum'       => $forum_url,
 			'data-cf-post-id'     => (string) $post_id,
 			'data-cf-post-url'    => $post_url,
 			'data-cf-category-id' => $category_id > 0 ? (string) $category_id : '',
@@ -206,6 +226,45 @@ class Cyberforums_Connect_Comments {
 			'<div class="cf-connect-comments-mount" data-cf-comments-target="1"></div>',
 			$forum_url
 		);
+	}
+
+	/**
+	 * Generate a per-render server-issued mount container ID.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string
+	 */
+	private function generate_container_id( $post_id ) {
+		try {
+			$token = bin2hex( random_bytes( 8 ) );
+		} catch ( Exception $e ) {
+			$token = substr( md5( uniqid( (string) $post_id, true ) ), 0, 16 );
+		}
+		return 'cf-connect-comments-' . absint( $post_id ) . '-' . $token;
+	}
+
+	/**
+	 * Enqueue comments frontend assets and pass server-validated configuration.
+	 *
+	 * @param array $config Validated comments configuration.
+	 * @return void
+	 */
+	private function enqueue_comments_assets( array $config ) {
+		wp_enqueue_style( 'cf-connect-frontend' );
+		wp_enqueue_script( 'cf-connect-comments' );
+
+		$flags   = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+		$encoded = function_exists( 'wp_json_encode' )
+			? wp_json_encode( $config, $flags )
+			: json_encode( $config, $flags );
+
+		if ( is_string( $encoded ) && '' !== $encoded && function_exists( 'wp_add_inline_script' ) ) {
+			wp_add_inline_script(
+				'cf-connect-comments',
+				'window.cfConnectCommentsConfig = ' . $encoded . ';',
+				'before'
+			);
+		}
 	}
 
 	/**

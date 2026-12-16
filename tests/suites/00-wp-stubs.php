@@ -17,6 +17,7 @@ final class CF_Test_WP_Mock {
 	public static $blocks           = array();
 	public static $enqueued_styles  = array();
 	public static $enqueued_scripts = array();
+	public static $inline_scripts   = array();
 	public static $http_queue       = array();
 	public static $http_calls       = array();
 	public static $current_post     = null;
@@ -34,6 +35,7 @@ final class CF_Test_WP_Mock {
 		self::$blocks           = array();
 		self::$enqueued_styles  = array();
 		self::$enqueued_scripts = array();
+		self::$inline_scripts   = array();
 		self::$http_queue       = array();
 		self::$http_calls       = array();
 		self::$current_post     = null;
@@ -151,6 +153,19 @@ function wp_enqueue_script( $handle ) {
 	CF_Test_WP_Mock::$enqueued_scripts[] = $handle;
 }
 
+function wp_add_inline_script( $handle, $data, $position = 'after' ) {
+	CF_Test_WP_Mock::$inline_scripts[] = array(
+		'handle'   => $handle,
+		'data'     => $data,
+		'position' => $position,
+	);
+	return true;
+}
+
+function wp_json_encode( $data, $flags = 0, $depth = 512 ) {
+	return json_encode( $data, $flags, $depth );
+}
+
 function register_setting( $group, $name, $args = array() ) {
 	return true;
 }
@@ -251,6 +266,19 @@ function wp_remote_get( $url, $args = array() ) {
 	CF_Test_WP_Mock::$http_calls[] = array(
 		'url'  => $url,
 		'args' => $args,
+		'safe' => false,
+	);
+	if ( ! empty( CF_Test_WP_Mock::$http_queue ) ) {
+		return array_shift( CF_Test_WP_Mock::$http_queue );
+	}
+	return new WP_Error( 'http_empty', 'No mocked response queued' );
+}
+
+function wp_safe_remote_get( $url, $args = array() ) {
+	CF_Test_WP_Mock::$http_calls[] = array(
+		'url'  => $url,
+		'args' => $args,
+		'safe' => true,
 	);
 	if ( ! empty( CF_Test_WP_Mock::$http_queue ) ) {
 		return array_shift( CF_Test_WP_Mock::$http_queue );

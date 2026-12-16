@@ -169,6 +169,8 @@ $html_second = $feed->render_feed( array( 'category' => 'wordpress', 'limit' => 
 
 assert_same( 1, count( CF_Test_WP_Mock::$http_calls ), 'Second feed render must hit Transient cache' );
 assert_same( 'https://meta.cyberforums.com/c/wordpress.json?order=votes', CF_Test_WP_Mock::$http_calls[0]['url'], 'Feed endpoint URL built correctly' );
+assert_same( true, CF_Test_WP_Mock::$http_calls[0]['safe'], 'Feed must use wp_safe_remote_get for SSRF protection' );
+assert_same( 0, CF_Test_WP_Mock::$http_calls[0]['args']['redirection'], 'Feed must disable HTTP redirects (redirection => 0)' );
 assert_true( false !== strpos( $html_first, '&lt;script&gt;alert(1)&lt;/script&gt;' ), 'XSS in topic title must be escaped' );
 assert_true( false === strpos( $html_first, '<script>alert(1)</script>' ), 'Raw script tag must never appear' );
 assert_true( false === strpos( $html_first, '私有管理板块不应泄露' ), 'Private category #3 must be filtered out' );

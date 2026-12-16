@@ -29,7 +29,17 @@ $comments = new Cyberforums_Connect_Comments( $settings );
 $mounted = $comments->append_comments_container( '<p>正文</p>' );
 assert_true( false !== strpos( $mounted, 'data-cf-mode="product_comments"' ), 'Product comments container mounted' );
 assert_true( false !== strpos( $mounted, 'data-cf-category-id="15"' ), 'Mapped category ID resolved from post slug' );
+assert_true( false === strpos( $mounted, 'data-cf-service=' ), 'Comments container must not expose data-cf-service DOM attribute' );
+assert_true( false === strpos( $mounted, 'data-cf-forum=' ), 'Comments container must not expose data-cf-forum DOM attribute' );
 assert_true( false === strpos( $mounted, 'style=' ), 'Comments container has zero inline styles' );
+assert_same( 1, count( CF_Test_WP_Mock::$inline_scripts ), 'Product comments mode injects inline config script' );
+assert_same( 'cf-connect-comments', CF_Test_WP_Mock::$inline_scripts[0]['handle'], 'Inline config targets cf-connect-comments handle' );
+assert_same( 'before', CF_Test_WP_Mock::$inline_scripts[0]['position'], 'Inline config runs before comments loader' );
+$pc_json = rtrim( substr( CF_Test_WP_Mock::$inline_scripts[0]['data'], strlen( 'window.cfConnectCommentsConfig = ' ) ), ';' );
+$pc_cfg  = json_decode( $pc_json, true );
+assert_same( 'product_comments', $pc_cfg['mode'], 'Inline config mode is product_comments' );
+assert_same( 'https://comments.cyberforums.com', $pc_cfg['serviceUrl'], 'Inline config passes validated serviceUrl' );
+assert_true( ! empty( $pc_cfg['containerId'] ) && false !== strpos( $mounted, 'id="' . $pc_cfg['containerId'] . '"' ), 'Section id matches server-issued containerId' );
 
 // Trigger conflict guard via filter.
 add_filter(
@@ -42,7 +52,8 @@ $skipped = $comments->append_comments_container( '<p>正文</p>' );
 assert_same( '<p>正文</p>', $skipped, 'Conflict guard prevents duplicate comments mounting' );
 
 // Test discourse_embed mode without conflict.
-CF_Test_WP_Mock::$filters = array();
+CF_Test_WP_Mock::$filters        = array();
+CF_Test_WP_Mock::$inline_scripts = array();
 update_option(
 	Cyberforums_Connect_Settings::OPTION_KEY,
 	array(
@@ -55,6 +66,8 @@ update_option(
 $embedded = $comments->append_comments_container( '<p>正文</p>' );
 assert_true( false !== strpos( $embedded, 'data-cf-mode="discourse_embed"' ), 'Discourse embed mode container rendered' );
 assert_true( false !== strpos( $embedded, 'id="discourse-comments"' ), 'Discourse embed mount element present' );
+assert_true( false === strpos( $embedded, 'data-cf-forum=' ), 'Discourse embed section must not expose data-cf-forum DOM attribute' );
+assert_same( 1, count( CF_Test_WP_Mock::$inline_scripts ), 'Discourse embed mode injects inline config script' );
 
 // -----------------------------------------------------------------------------
 // 5. Updater: Package Host Allowlist, Version Check & Graceful Degradation
@@ -100,6 +113,8 @@ CF_Test_WP_Mock::$http_queue[] = array(
 );
 $bad_update = $updater->check_update( false, array(), 'cyberforums-connect/cyberforums-connect.php' );
 assert_same( false, $bad_update, 'Updater rejects hijacked package URL' );
+assert_same( true, CF_Test_WP_Mock::$http_calls[0]['safe'], 'Updater must use wp_safe_remote_get for SSRF protection' );
+assert_same( 0, CF_Test_WP_Mock::$http_calls[0]['args']['redirection'], 'Updater must disable HTTP redirects (redirection => 0)' );
 
 // Valid update response.
 delete_transient( Cyberforums_Connect_Updater::TRANSIENT_KEY );
