@@ -150,11 +150,11 @@ class Cyberforums_Connect_Updater {
 			return null;
 		}
 
-		$response = wp_remote_get(
+		$response = wp_safe_remote_get(
 			$endpoint,
 			array(
 				'timeout'     => 5,
-				'redirection' => 2,
+				'redirection' => 0,
 				'headers'     => array(
 					'Accept' => 'application/json',
 				),
