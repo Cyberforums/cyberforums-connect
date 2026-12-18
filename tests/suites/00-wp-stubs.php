@@ -264,6 +264,7 @@ function wp_get_post_terms( $post_id, $taxonomies = array() ) {
 
 function wp_remote_get( $url, $args = array() ) {
 	CF_Test_WP_Mock::$http_calls[] = array(
+		'fn'   => 'wp_remote_get',
 		'url'  => $url,
 		'args' => $args,
 		'safe' => false,
@@ -276,6 +277,7 @@ function wp_remote_get( $url, $args = array() ) {
 
 function wp_safe_remote_get( $url, $args = array() ) {
 	CF_Test_WP_Mock::$http_calls[] = array(
+		'fn'   => 'wp_safe_remote_get',
 		'url'  => $url,
 		'args' => $args,
 		'safe' => true,

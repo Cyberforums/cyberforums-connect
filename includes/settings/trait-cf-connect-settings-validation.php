@@ -48,12 +48,12 @@ trait Cyberforums_Connect_Settings_Validation_Trait {
 			return $fallback;
 		}
 
-		$host = isset( $parts['host'] ) ? strtolower( trim( (string) $parts['host'] ) ) : '';
+		$host = isset( $parts['host'] ) ? rtrim( strtolower( trim( (string) $parts['host'] ) ), '.' ) : '';
 		if ( '' === $host ) {
 			return $fallback;
 		}
 
-		$host_unbracketed = trim( $host, '[]' );
+		$host_unbracketed = rtrim( trim( $host, '[]' ), '.' );
 
 		if ( self::is_disallowed_host( $host_unbracketed ) ) {
 			return $fallback;
@@ -91,6 +91,7 @@ trait Cyberforums_Connect_Settings_Validation_Trait {
 	 * @return bool
 	 */
 	public static function is_disallowed_host( $host ) {
+		$host = rtrim( strtolower( trim( (string) $host ) ), '.' );
 		if ( '' === $host ) {
 			return true;
 		}

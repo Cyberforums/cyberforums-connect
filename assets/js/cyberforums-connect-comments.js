@@ -49,10 +49,20 @@
 			return;
 		}
 
-		window.DiscourseEmbed = {
+		var embedConfig = {
 			discourseUrl: forum.replace(/\/+$/, '') + '/',
 			discourseEmbedUrl: embedUrl
 		};
+
+		var rawCategoryId = (section.getAttribute('data-cf-category-id') || '').trim();
+		if (/^\d+$/.test(rawCategoryId)) {
+			var categoryId = parseInt(rawCategoryId, 10);
+			if (categoryId > 0) {
+				embedConfig.categoryId = categoryId;
+			}
+		}
+
+		window.DiscourseEmbed = embedConfig;
 
 		var script = document.createElement('script');
 		script.type = 'text/javascript';

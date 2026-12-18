@@ -132,6 +132,9 @@ CF_Test_WP_Mock::$http_queue[] = array(
 );
 $good_update = $updater->check_update( false, array(), 'cyberforums-connect/cyberforums-connect.php' );
 assert_true( is_array( $good_update ) && '1.2.0' === $good_update['version'], 'Updater returns valid newer release' );
+$last_call = end( CF_Test_WP_Mock::$http_calls );
+assert_same( 'wp_safe_remote_get', $last_call['fn'], 'Updater must use wp_safe_remote_get' );
+assert_same( 0, $last_call['args']['redirection'], 'Updater must disable redirects (redirection => 0)' );
 
 $plugin_info = $updater->plugin_info( false, 'plugin_information', (object) array( 'slug' => 'cyberforums-connect' ) );
 assert_true( is_object( $plugin_info ) && '1.2.0' === $plugin_info->version, 'plugins_api returns metadata from cache' );
