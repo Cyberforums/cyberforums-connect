@@ -119,12 +119,19 @@ class Cyberforums_Connect_Feed {
 			return '';
 		}
 
-		if ( ! empty( $args['tag'] ) ) {
-			$path = '/tag/' . rawurlencode( $args['tag'] ) . '.json';
-		} elseif ( ! empty( $args['category'] ) ) {
+		$has_category = ! empty( $args['category'] );
+		$has_tag      = ! empty( $args['tag'] );
+		$is_top       = 'top' === $args['order'];
+
+		if ( $has_category && $has_tag ) {
 			$segments = array_map( 'rawurlencode', explode( '/', $args['category'] ) );
-			$path     = '/c/' . implode( '/', $segments ) . '.json';
-		} elseif ( 'top' === $args['order'] ) {
+			$path     = '/tags/c/' . implode( '/', $segments ) . '/' . rawurlencode( $args['tag'] ) . ( $is_top ? '/l/top.json' : '.json' );
+		} elseif ( $has_tag ) {
+			$path = '/tag/' . rawurlencode( $args['tag'] ) . ( $is_top ? '/l/top.json' : '.json' );
+		} elseif ( $has_category ) {
+			$segments = array_map( 'rawurlencode', explode( '/', $args['category'] ) );
+			$path     = '/c/' . implode( '/', $segments ) . ( $is_top ? '/l/top.json' : '.json' );
+		} elseif ( $is_top ) {
 			$path = '/top.json';
 		} else {
 			$path = '/latest.json';
@@ -151,20 +158,27 @@ class Cyberforums_Connect_Feed {
 			return '';
 		}
 
-		if ( ! empty( $args['tag'] ) ) {
-			return $base . '/tag/' . rawurlencode( $args['tag'] );
-		}
+		$has_category = ! empty( $args['category'] );
+		$has_tag      = ! empty( $args['tag'] );
+		$is_top       = 'top' === $args['order'];
 
-		if ( ! empty( $args['category'] ) ) {
+		if ( $has_category && $has_tag ) {
 			$segments = array_map( 'rawurlencode', explode( '/', $args['category'] ) );
-			$url      = $base . '/c/' . implode( '/', $segments );
-			if ( 'votes' === $args['order'] ) {
-				$url .= '?order=votes';
-			}
-			return $url;
+			$url      = $base . '/tags/c/' . implode( '/', $segments ) . '/' . rawurlencode( $args['tag'] ) . ( $is_top ? '/l/top' : '' );
+		} elseif ( $has_tag ) {
+			$url = $base . '/tag/' . rawurlencode( $args['tag'] ) . ( $is_top ? '/l/top' : '' );
+		} elseif ( $has_category ) {
+			$segments = array_map( 'rawurlencode', explode( '/', $args['category'] ) );
+			$url      = $base . '/c/' . implode( '/', $segments ) . ( $is_top ? '/l/top' : '' );
+		} else {
+			$url = $is_top ? $base . '/top' : $base . '/latest';
 		}
 
-		return 'top' === $args['order'] ? $base . '/top' : $base . '/latest';
+		if ( 'votes' === $args['order'] ) {
+			$url .= '?order=votes';
+		}
+
+		return $url;
 	}
 
 	/**

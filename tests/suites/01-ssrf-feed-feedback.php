@@ -68,6 +68,29 @@ assert_same(
 	Cyberforums_Connect_Settings::validate_public_https_url( 'https://nas.local/api' ),
 	'.local hostname must be rejected'
 );
+assert_same(
+	'',
+	Cyberforums_Connect_Settings::validate_public_https_url( 'https://localhost./api' ),
+	'Trailing-dot localhost. must be rejected'
+);
+assert_same(
+	'',
+	Cyberforums_Connect_Settings::validate_public_https_url( 'https://nas.local./api' ),
+	'Trailing-dot .local. hostname must be rejected'
+);
+assert_same(
+	'',
+	Cyberforums_Connect_Settings::validate_public_https_url( 'https://metadata.google.internal./api' ),
+	'Trailing-dot metadata.google.internal. must be rejected'
+);
+assert_true(
+	Cyberforums_Connect_Settings::is_disallowed_host( 'localhost.' ),
+	'is_disallowed_host strips trailing dots on localhost.'
+);
+assert_true(
+	Cyberforums_Connect_Settings::is_disallowed_host( '127.0.0.1.' ),
+	'is_disallowed_host strips trailing dots on loopback IP'
+);
 
 $settings = new Cyberforums_Connect_Settings();
 $clean    = $settings->sanitize(
@@ -168,9 +191,35 @@ $html_first  = $feed->render_feed( array( 'category' => 'wordpress', 'limit' => 
 $html_second = $feed->render_feed( array( 'category' => 'wordpress', 'limit' => 6, 'order' => 'votes', 'title' => '热门讨论' ) );
 
 assert_same( 1, count( CF_Test_WP_Mock::$http_calls ), 'Second feed render must hit Transient cache' );
+assert_same( 'wp_safe_remote_get', CF_Test_WP_Mock::$http_calls[0]['fn'], 'Feed must use wp_safe_remote_get' );
+assert_same( 0, CF_Test_WP_Mock::$http_calls[0]['args']['redirection'], 'Feed must disable redirects (redirection => 0)' );
 assert_same( 'https://meta.cyberforums.com/c/wordpress.json?order=votes', CF_Test_WP_Mock::$http_calls[0]['url'], 'Feed endpoint URL built correctly' );
 assert_same( true, CF_Test_WP_Mock::$http_calls[0]['safe'], 'Feed must use wp_safe_remote_get for SSRF protection' );
-assert_same( 0, CF_Test_WP_Mock::$http_calls[0]['args']['redirection'], 'Feed must disable HTTP redirects (redirection => 0)' );
+assert_same(
+	'https://meta.cyberforums.com/tags/c/wordpress/bug.json',
+	$feed->build_feed_url( 'https://meta.cyberforums.com', array( 'category' => 'wordpress', 'tag' => 'bug', 'order' => 'latest' ) ),
+	'Feed supports category + tag combination'
+);
+assert_same(
+	'https://meta.cyberforums.com/tags/c/wordpress/bug/l/top.json',
+	$feed->build_feed_url( 'https://meta.cyberforums.com', array( 'category' => 'wordpress', 'tag' => 'bug', 'order' => 'top' ) ),
+	'Feed supports category + tag + order=top'
+);
+assert_same(
+	'https://meta.cyberforums.com/c/wordpress/l/top.json',
+	$feed->build_feed_url( 'https://meta.cyberforums.com', array( 'category' => 'wordpress', 'tag' => '', 'order' => 'top' ) ),
+	'Feed respects order=top with category'
+);
+assert_same(
+	'https://meta.cyberforums.com/tag/bug/l/top.json',
+	$feed->build_feed_url( 'https://meta.cyberforums.com', array( 'category' => '', 'tag' => 'bug', 'order' => 'top' ) ),
+	'Feed respects order=top with tag'
+);
+assert_same(
+	'https://meta.cyberforums.com/tags/c/wordpress/bug/l/top',
+	$feed->build_browse_url( 'https://meta.cyberforums.com', array( 'category' => 'wordpress', 'tag' => 'bug', 'order' => 'top' ) ),
+	'Browse URL supports category + tag + order=top'
+);
 assert_true( false !== strpos( $html_first, '&lt;script&gt;alert(1)&lt;/script&gt;' ), 'XSS in topic title must be escaped' );
 assert_true( false === strpos( $html_first, '<script>alert(1)</script>' ), 'Raw script tag must never appear' );
 assert_true( false === strpos( $html_first, '私有管理板块不应泄露' ), 'Private category #3 must be filtered out' );
