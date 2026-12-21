@@ -281,7 +281,7 @@ assert_true( isset( CF_Test_WP_Mock::$blocks['cyberforums/feed'] ), 'cyberforums
 // 7. Tier-A Kit v0.15.0 & Tab-scoped partial save preservation
 CF_Test_WP_Mock::reset();
 $kit_ver = trim( (string) file_get_contents( dirname( __DIR__, 2 ) . '/lib/wenpai-admin-ui/VERSION' ) );
-assert_same( '0.15.0', $kit_ver, 'Vendored wenpai-admin-ui is 0.15.0' );
+assert_true( version_compare( $kit_ver, '0.16.0', '>=' ), 'Vendored wenpai-admin-ui is >= 0.16.0' );
 CF_Test_WP_Mock::$options[ Cyberforums_Connect_Settings::OPTION_KEY ] = array(
 	'forum_url'             => 'https://meta.cyberforums.com',
 	'comments_enabled'      => true,
