@@ -79,12 +79,26 @@ class Cyberforums_Connect_Feedback {
 			return '';
 		}
 
-		if ( $this->settings->get( 'whitelabel', false ) ) {
+		$display    = class_exists( 'Cyberforums_Connect_Ecosystem', false )
+			? Cyberforums_Connect_Ecosystem::display_meta( $this->settings )
+			: array(
+				'whitelabel'   => (bool) $this->settings->get( 'whitelabel', false ),
+				'hide_links'   => false,
+				'feedback_url' => '',
+			);
+		$whitelabel = (bool) $this->settings->get( 'whitelabel', false )
+			|| ! empty( $display['whitelabel'] )
+			|| ! empty( $display['hide_links'] );
+
+		if ( $whitelabel ) {
 			$override = Cyberforums_Connect_Settings::validate_public_https_url(
 				(string) $this->settings->get( 'whitelabel_feedback_url', '' ),
 				''
 			);
-			return $override;
+			if ( '' !== $override ) {
+				return $override;
+			}
+			return ! empty( $display['feedback_url'] ) ? (string) $display['feedback_url'] : '';
 		}
 
 		$forum_url = Cyberforums_Connect_Settings::validate_public_https_url(

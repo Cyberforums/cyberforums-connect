@@ -21,6 +21,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'CF_CONNECT_VERSION', '1.1.1' );
+if ( ! defined( 'CYBERFORUMS_CONNECT_VERSION' ) ) {
+	define( 'CYBERFORUMS_CONNECT_VERSION', CF_CONNECT_VERSION );
+}
 define( 'CF_CONNECT_FILE', __FILE__ );
 define( 'CF_CONNECT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'CF_CONNECT_URL', plugin_dir_url( __FILE__ ) );
@@ -29,6 +32,7 @@ if ( is_readable( CF_CONNECT_DIR . 'lib/wenpai-admin-ui/php/load.php' ) ) {
 	require_once CF_CONNECT_DIR . 'lib/wenpai-admin-ui/php/load.php';
 }
 
+require_once CF_CONNECT_DIR . 'includes/class-cf-connect-ecosystem.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-settings.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-updater.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-comments.php';
@@ -55,6 +59,13 @@ final class Cyberforums_Connect {
 	 * @var Cyberforums_Connect_Settings
 	 */
 	public $settings;
+
+	/**
+	 * WenPai L0 ecosystem bridge.
+	 *
+	 * @var Cyberforums_Connect_Ecosystem
+	 */
+	public $ecosystem;
 
 	/**
 	 * Plugin updater.
@@ -114,13 +125,14 @@ final class Cyberforums_Connect {
 	 * Constructor.
 	 */
 	private function __construct() {
-		$this->settings = new Cyberforums_Connect_Settings();
-		$this->updater  = new Cyberforums_Connect_Updater( CF_CONNECT_FILE, CF_CONNECT_VERSION );
-		$this->comments = new Cyberforums_Connect_Comments( $this->settings );
-		$this->feed     = new Cyberforums_Connect_Feed( $this->settings );
-		$this->blocks   = new Cyberforums_Connect_Blocks( $this->settings, $this->feed );
-		$this->feedback = new Cyberforums_Connect_Feedback( $this->settings );
-		$this->oidc     = new Cyberforums_Connect_OIDC( $this->settings );
+		$this->settings  = new Cyberforums_Connect_Settings();
+		$this->ecosystem = new Cyberforums_Connect_Ecosystem( $this->settings );
+		$this->updater   = new Cyberforums_Connect_Updater( CF_CONNECT_FILE, CF_CONNECT_VERSION );
+		$this->comments  = new Cyberforums_Connect_Comments( $this->settings );
+		$this->feed      = new Cyberforums_Connect_Feed( $this->settings );
+		$this->blocks    = new Cyberforums_Connect_Blocks( $this->settings, $this->feed );
+		$this->feedback  = new Cyberforums_Connect_Feedback( $this->settings );
+		$this->oidc      = new Cyberforums_Connect_OIDC( $this->settings );
 
 		$this->register_hooks();
 	}
@@ -131,6 +143,7 @@ final class Cyberforums_Connect {
 	 * @return void
 	 */
 	private function register_hooks() {
+		$this->ecosystem->init();
 		$this->settings->init();
 		$this->updater->init();
 		$this->comments->init();
@@ -166,13 +179,19 @@ final class Cyberforums_Connect {
 	}
 
 	/**
-	 * Add settings shortcut link on the Plugins screen.
+	 * Add settings shortcut link on the Plugins screen using canonical suite-aware URL.
 	 *
 	 * @param array $links Existing action links.
 	 * @return array
 	 */
 	public function add_settings_link( $links ) {
-		$url  = admin_url( 'options-general.php?page=' . Cyberforums_Connect_Settings::PAGE_SLUG );
+		if ( class_exists( 'Wenpai_Admin_Menu', false ) && method_exists( 'Wenpai_Admin_Menu', 'plugin_url' ) ) {
+			$url = Wenpai_Admin_Menu::plugin_url( Cyberforums_Connect_Settings::PAGE_SLUG );
+		} elseif ( class_exists( 'Wenpai_Admin_Menu', false ) ) {
+			$url = Wenpai_Admin_Menu::url( Cyberforums_Connect_Settings::PAGE_SLUG );
+		} else {
+			$url = admin_url( 'options-general.php?page=' . Cyberforums_Connect_Settings::PAGE_SLUG );
+		}
 		$link = '<a href="' . esc_url( $url ) . '">' . esc_html__( '设置', 'cyberforums-connect' ) . '</a>';
 		array_unshift( $links, $link );
 		return $links;
@@ -206,6 +225,24 @@ function cf_connect_login_url( $redirect = '' ) {
  */
 function cf_connect_profile_url( $username = '' ) {
 	return cf_connect()->oidc->profile_url( $username );
+}
+
+/**
+ * Clear scheduled plugin cron hooks on deactivation.
+ *
+ * @return void
+ */
+function cf_connect_deactivate() {
+	if ( ! function_exists( 'wp_clear_scheduled_hook' ) ) {
+		return;
+	}
+	foreach ( array( 'cf_connect_refresh_feed', 'cf_connect_cleanup_cache', 'cyberforums_connect_cron' ) as $hook ) {
+		wp_clear_scheduled_hook( $hook );
+	}
+}
+
+if ( function_exists( 'register_deactivation_hook' ) ) {
+	register_deactivation_hook( CF_CONNECT_FILE, 'cf_connect_deactivate' );
 }
 
 add_action( 'plugins_loaded', 'cf_connect' );

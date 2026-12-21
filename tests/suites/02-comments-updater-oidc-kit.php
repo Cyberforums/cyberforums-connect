@@ -115,6 +115,14 @@ $bad_update = $updater->check_update( false, array(), 'cyberforums-connect/cyber
 assert_same( false, $bad_update, 'Updater rejects hijacked package URL' );
 assert_same( true, CF_Test_WP_Mock::$http_calls[0]['safe'], 'Updater must use wp_safe_remote_get for SSRF protection' );
 assert_same( 0, CF_Test_WP_Mock::$http_calls[0]['args']['redirection'], 'Updater must disable HTTP redirects (redirection => 0)' );
+assert_same( 5, CF_Test_WP_Mock::$http_calls[0]['args']['timeout'], 'Updater enforces 5s short timeout' );
+assert_same( 900, CF_Test_WP_Mock::$transient_ttls[ Cyberforums_Connect_Updater::TRANSIENT_KEY ], 'Updater caches negative failures for 15 minutes (900s)' );
+
+// Negative cache hit: immediate second check makes zero additional HTTP calls.
+$calls_before_neg_hit = count( CF_Test_WP_Mock::$http_calls );
+$neg_cached_update    = $updater->check_update( false, array(), 'cyberforums-connect/cyberforums-connect.php' );
+assert_same( false, $neg_cached_update, 'Negative cache hit returns false cleanly' );
+assert_same( $calls_before_neg_hit, count( CF_Test_WP_Mock::$http_calls ), 'Negative cache suppresses duplicate outbound HTTP requests' );
 
 // Valid update response.
 delete_transient( Cyberforums_Connect_Updater::TRANSIENT_KEY );
@@ -138,6 +146,84 @@ assert_same( 0, $last_call['args']['redirection'], 'Updater must disable redirec
 
 $plugin_info = $updater->plugin_info( false, 'plugin_information', (object) array( 'slug' => 'cyberforums-connect' ) );
 assert_true( is_object( $plugin_info ) && '1.2.0' === $plugin_info->version, 'plugins_api returns metadata from cache' );
+
+// Cloud Bridge `/api/v1/plugins/{slug}/info` format (`download_link` + `sections`).
+delete_transient( Cyberforums_Connect_Updater::TRANSIENT_KEY );
+CF_Test_WP_Mock::$http_queue[] = array(
+	'code' => 200,
+	'body' => json_encode(
+		array(
+			'name'          => 'Cyberforums Connect',
+			'slug'          => 'cyberforums-connect',
+			'version'       => '1.3.0',
+			'homepage'      => 'https://meta.cyberforums.com/',
+			'download_link' => 'https://downloads.feicode.com/Cyberforums/cyberforums-connect/v1.2.0/cyberforums-connect-v1.2.0.zip',
+			'tested'        => '6.7',
+			'requires_php'  => '7.4',
+			'sections'      => array(
+				'description' => '<p>Bridge info payload</p>',
+			),
+		)
+	),
+);
+$bridge_update = $updater->check_update( false, array(), 'cyberforums-connect/cyberforums-connect.php' );
+assert_true( is_array( $bridge_update ) && '1.3.0' === $bridge_update['version'], 'Updater supports Cloud Bridge download_link metadata schema' );
+
+// Zero synchronous HTTP during admin_init (All-in-One 19-plugin regression bed bug guard).
+CF_Test_WP_Mock::reset();
+$admin_updater  = new Cyberforums_Connect_Updater( dirname( __DIR__, 2 ) . '/cyberforums-connect.php', '1.0.0' );
+$admin_settings = new Cyberforums_Connect_Settings();
+$admin_settings->init();
+$admin_updater->init();
+assert_true( empty( CF_Test_WP_Mock::$actions['admin_init'] ) || 1 === count( CF_Test_WP_Mock::$actions['admin_init'] ), 'Updater never hooks admin_init directly' );
+
+// Simulate WordPress core `_maybe_update_plugins()` firing update_plugins_updates.wenpai.net synchronously inside `admin_init`.
+add_action(
+	'admin_init',
+	function () {
+		apply_filters(
+			'update_plugins_updates.wenpai.net',
+			false,
+			array( 'Version' => '1.0.0' ),
+			'cyberforums-connect/cyberforums-connect.php',
+			array()
+		);
+	}
+);
+CF_Test_WP_Mock::$http_queue[] = array(
+	'code' => 200,
+	'body' => json_encode(
+		array(
+			'version' => '1.9.0',
+			'package' => 'https://downloads.feicode.com/Cyberforums/cyberforums-connect/v1.2.0/cyberforums-connect-v1.2.0.zip',
+		)
+	),
+);
+do_action( 'admin_init' );
+assert_same( 0, count( CF_Test_WP_Mock::$http_calls ), 'admin_init triggers 0 synchronous outbound HTTP requests even under _maybe_update_plugins' );
+
+// `wenpai_updater_override` takeover yield (both pre-init and dynamic post-init).
+CF_Test_WP_Mock::reset();
+add_filter(
+	'wenpai_updater_override',
+	function ( $override, $slug ) {
+		return 'cyberforums-connect' === $slug ? true : $override;
+	},
+	10,
+	2
+);
+$overridden_updater = new Cyberforums_Connect_Updater( dirname( __DIR__, 2 ) . '/cyberforums-connect.php', '1.0.0' );
+$overridden_updater->init();
+assert_same( false, $overridden_updater->is_registered(), 'wenpai_updater_override prevents duplicate hook registration' );
+assert_same( false, $overridden_updater->check_update( false, array(), 'cyberforums-connect/cyberforums-connect.php' ), 'wenpai_updater_override yields check_update with 0 HTTP' );
+assert_same( 0, count( CF_Test_WP_Mock::$http_calls ), 'wenpai_updater_override makes 0 HTTP requests' );
+
+// Upstream already-populated `$update` object/array yields with 0 HTTP calls.
+CF_Test_WP_Mock::reset();
+$yield_updater = new Cyberforums_Connect_Updater( dirname( __DIR__, 2 ) . '/cyberforums-connect.php', '1.0.0' );
+$existing_obj  = (object) array( 'version' => '1.4.0' );
+assert_same( $existing_obj, $yield_updater->check_update( $existing_obj, array(), 'cyberforums-connect/cyberforums-connect.php' ), 'Updater yields when upstream already populated update payload' );
+assert_same( 0, count( CF_Test_WP_Mock::$http_calls ), 'Upstream payload yield performs 0 HTTP requests' );
 
 // -----------------------------------------------------------------------------
 // 6. OIDC Bridge Helpers & Gutenberg Block Registration
@@ -192,10 +278,10 @@ assert_true( isset( CF_Test_WP_Mock::$shortcodes['cyberforums_embed'] ), 'cyberf
 assert_true( isset( CF_Test_WP_Mock::$shortcodes['cyberforums_feedback'] ), 'cyberforums_feedback shortcode registered' );
 assert_true( isset( CF_Test_WP_Mock::$blocks['cyberforums/feed'] ), 'cyberforums/feed Gutenberg block registered' );
 
-// 7. Tier-A Kit v0.14.0 & Tab-scoped partial save preservation
+// 7. Tier-A Kit v0.15.0 & Tab-scoped partial save preservation
 CF_Test_WP_Mock::reset();
 $kit_ver = trim( (string) file_get_contents( dirname( __DIR__, 2 ) . '/lib/wenpai-admin-ui/VERSION' ) );
-assert_same( '0.14.0', $kit_ver, 'Vendored wenpai-admin-ui is 0.14.0' );
+assert_same( '0.15.0', $kit_ver, 'Vendored wenpai-admin-ui is 0.15.0' );
 CF_Test_WP_Mock::$options[ Cyberforums_Connect_Settings::OPTION_KEY ] = array(
 	'forum_url'             => 'https://meta.cyberforums.com',
 	'comments_enabled'      => true,

@@ -9,6 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/class-cf-connect-ecosystem.php';
 require_once __DIR__ . '/settings/trait-cf-connect-settings-validation.php';
 require_once __DIR__ . '/settings/trait-cf-connect-settings-admin-ui.php';
 
@@ -119,8 +120,9 @@ class Cyberforums_Connect_Settings {
 			'feedback_label'          => '去赛博论坛讨论',
 			'feedback_auto_append'    => false,
 			'whitelabel'              => false,
-			'whitelabel_feedback_url' => '',
-			'deerlogin_sso_url'       => self::DEFAULT_DEERLOGIN_SSO_URL,
+			'whitelabel_feedback_url'  => '',
+			'deerlogin_sso_url'        => self::DEFAULT_DEERLOGIN_SSO_URL,
+			'delete_data_on_uninstall' => false,
 		);
 	}
 

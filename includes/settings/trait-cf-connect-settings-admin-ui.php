@@ -32,13 +32,30 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 	}
 
 	/**
-	 * Register admin settings page under Settings menu.
+	 * Register admin settings page via Wenpai_Admin_Menu (L0 suite grouping + standalone fallback).
 	 *
 	 * @return void
 	 */
 	public function register_menu() {
+		$display = class_exists( 'Cyberforums_Connect_Ecosystem', false )
+			? Cyberforums_Connect_Ecosystem::display_meta( $this )
+			: array( 'brand' => '赛博论坛连接' );
+
+		if ( class_exists( 'Wenpai_Admin_Menu', false ) ) {
+			Wenpai_Admin_Menu::register(
+				array(
+					'slug'       => self::PAGE_SLUG,
+					'label'      => '赛博论坛连接',
+					'title'      => $display['brand'],
+					'capability' => 'manage_options',
+					'render'     => array( $this, 'render_page' ),
+				)
+			);
+			return;
+		}
+
 		add_options_page(
-			'赛博论坛连接',
+			$display['brand'],
 			'赛博论坛连接',
 			'manage_options',
 			self::PAGE_SLUG,
@@ -47,35 +64,53 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 	}
 
 	/**
-	 * Enqueue admin stylesheet only on plugin settings screen.
+	 * Enqueue admin stylesheet only on plugin settings screen (standalone or WPCY grouped).
 	 *
 	 * @param string $hook_suffix Current admin page hook.
 	 * @return void
 	 */
 	public function enqueue_admin_assets( $hook_suffix ) {
-		if ( 'settings_page_' . self::PAGE_SLUG !== $hook_suffix ) {
-			return;
-		}
 		if ( function_exists( 'wenpai_admin_ui_boot' ) ) {
 			wenpai_admin_ui_boot();
 		}
+		$is_own_page = ( 'settings_page_' . self::PAGE_SLUG === $hook_suffix );
+		if ( ! $is_own_page && class_exists( 'Wenpai_Admin_Menu', false ) ) {
+			$kit_hook = Wenpai_Admin_Menu::hook( self::PAGE_SLUG );
+			if ( '' !== $kit_hook && $kit_hook === (string) $hook_suffix ) {
+				$is_own_page = true;
+			} elseif ( isset( $_GET['page'] ) && Wenpai_Admin_Menu::owns_page( sanitize_key( (string) $_GET['page'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				$is_own_page = true;
+			}
+		}
+		if ( ! $is_own_page ) {
+			return;
+		}
 		if ( class_exists( 'Wenpai_Admin_Loader', false ) ) {
-			Wenpai_Admin_Loader::enqueue( array( 'body' => 'cf-connect-admin' ) );
+			Wenpai_Admin_Loader::enqueue(
+				array(
+					'full' => true,
+					'body' => 'cf-connect-admin',
+				)
+			);
 		}
 	}
 
 	/**
-	 * Build tab URL for the settings page.
+	 * Build canonical tab URL for the settings page.
 	 *
 	 * @param string $tab Tab key.
 	 * @return string
 	 */
 	private function tab_url( $tab ) {
+		$clean_tab = self::normalize_tab( $tab );
+		if ( class_exists( 'Wenpai_Admin_Menu', false ) ) {
+			return Wenpai_Admin_Menu::url( self::PAGE_SLUG, array( 'tab' => $clean_tab ) );
+		}
 		return admin_url(
 			'options-general.php?' . http_build_query(
 				array(
 					'page' => self::PAGE_SLUG,
-					'tab'  => self::normalize_tab( $tab ),
+					'tab'  => $clean_tab,
 				)
 			)
 		);
@@ -105,49 +140,12 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 			return class_exists( 'Wenpai_Admin_Icons', false ) ? Wenpai_Admin_Icons::svg( $name ) : '';
 		};
 
-		$shell = array(
-			'slug'               => self::PAGE_SLUG,
-			'name'               => '赛博论坛连接',
-			'mark_html'          => $svg( 'chat' ),
-			'current'            => $tab,
-			'home_url'           => $this->tab_url( 'general' ),
-			'tabs'               => array(
-				array(
-					'id'        => 'general',
-					'label'     => '基础与开关',
-					'url'       => $this->tab_url( 'general' ),
-					'icon_html' => $svg( 'home' ),
-				),
-				array(
-					'id'        => 'content',
-					'label'     => '评论与聚合',
-					'url'       => $this->tab_url( 'content' ),
-					'icon_html' => $svg( 'equalizer' ),
-				),
-				array(
-					'id'        => 'feedback',
-					'label'     => '反馈与身份',
-					'url'       => $this->tab_url( 'feedback' ),
-					'icon_html' => $svg( 'feedback' ),
-				),
-			),
-			'version'            => 'Cyberforums Connect v' . CF_CONNECT_VERSION,
-			'whitelabel'         => ! empty( $s['whitelabel'] ),
-			'links'              => array(
-				array(
-					'url'   => 'https://meta.cyberforums.com/c/cyberforums/14',
-					'label' => '赛博论坛',
-				),
-			),
-			'feedback'           => array(
-				'category_id'    => 14,
-				'tags'           => array( 'cyberforums', 'bug' ),
-				'plugin_slug'    => 'cyberforums-connect',
-				'plugin_version' => CF_CONNECT_VERSION,
-				'label'          => '问题反馈',
-			),
-			'new_tab_label'      => '（在新标签页打开）',
+		$tabs = array(
+			array( 'id' => 'general', 'label' => '基础与开关', 'url' => $this->tab_url( 'general' ), 'icon_html' => $svg( 'home' ) ),
+			array( 'id' => 'content', 'label' => '评论与聚合', 'url' => $this->tab_url( 'content' ), 'icon_html' => $svg( 'equalizer' ) ),
+			array( 'id' => 'feedback', 'label' => '反馈与身份', 'url' => $this->tab_url( 'feedback' ), 'icon_html' => $svg( 'feedback' ) ),
 		);
+		$shell = Cyberforums_Connect_Ecosystem::build_shell_config( $this, $tab, $this->tab_url( 'general' ), $tabs, $svg );
 
 		$has_shell = class_exists( 'Wenpai_Admin_Shell', false );
 		if ( $has_shell ) {
@@ -426,6 +424,16 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 							placeholder="https://sso.deerlogin.com"
 						/>
 						<p class="d">仅在开启「身份桥接接口」后供主题或扩展调用 <code>cf_connect_login_url()</code>。</p>
+					</div>
+					<div class="simple-row">
+						<div class="simple-row-text">
+							<label for="cf_connect_delete_data_on_uninstall">卸载插件时清除配置数据</label>
+							<p class="d">默认关闭，卸载时仅清理缓存与计划任务；开启后将在删除插件时一并移除已保存设置。</p>
+						</div>
+						<label class="switch">
+							<input id="cf_connect_delete_data_on_uninstall" type="checkbox" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[delete_data_on_uninstall]" value="1" <?php checked( ! empty( $s['delete_data_on_uninstall'] ) ); ?> />
+							<span></span>
+						</label>
 					</div>
 					<div class="card-foot start">
 						<button type="submit" class="btn btn-primary">保存设置</button>
