@@ -10,9 +10,16 @@ define( 'HOUR_IN_SECONDS', 3600 );
  */
 final class CF_Test_WP_Mock {
 	public static $options          = array();
+	public static $site_options     = array();
 	public static $transients       = array();
+	public static $transient_ttls   = array();
 	public static $filters          = array();
 	public static $actions          = array();
+	public static $current_actions  = array();
+	public static $did_actions      = array();
+	public static $doing_cron       = false;
+	public static $cleared_crons    = array();
+	public static $registered_menus = array();
 	public static $shortcodes       = array();
 	public static $blocks           = array();
 	public static $enqueued_styles  = array();
@@ -28,9 +35,16 @@ final class CF_Test_WP_Mock {
 
 	public static function reset() {
 		self::$options          = array();
+		self::$site_options     = array();
 		self::$transients       = array();
+		self::$transient_ttls   = array();
 		self::$filters          = array();
 		self::$actions          = array();
+		self::$current_actions  = array();
+		self::$did_actions      = array();
+		self::$doing_cron       = false;
+		self::$cleared_crons    = array();
+		self::$registered_menus = array();
 		self::$shortcodes       = array();
 		self::$blocks           = array();
 		self::$enqueued_styles  = array();
@@ -88,17 +102,33 @@ function update_option( $key, $value ) {
 	return true;
 }
 
+function delete_option( $key ) {
+	unset( CF_Test_WP_Mock::$options[ $key ] );
+	return true;
+}
+
+function delete_site_option( $key ) {
+	unset( CF_Test_WP_Mock::$site_options[ $key ] );
+	return true;
+}
+
 function get_transient( $key ) {
 	return array_key_exists( $key, CF_Test_WP_Mock::$transients ) ? CF_Test_WP_Mock::$transients[ $key ] : false;
 }
 
 function set_transient( $key, $value, $ttl = 0 ) {
-	CF_Test_WP_Mock::$transients[ $key ] = $value;
+	CF_Test_WP_Mock::$transients[ $key ]     = $value;
+	CF_Test_WP_Mock::$transient_ttls[ $key ] = (int) $ttl;
 	return true;
 }
 
 function delete_transient( $key ) {
-	unset( CF_Test_WP_Mock::$transients[ $key ] );
+	unset( CF_Test_WP_Mock::$transients[ $key ], CF_Test_WP_Mock::$transient_ttls[ $key ] );
+	return true;
+}
+
+function delete_site_transient( $key ) {
+	unset( CF_Test_WP_Mock::$transients[ $key ], CF_Test_WP_Mock::$transient_ttls[ $key ] );
 	return true;
 }
 
@@ -126,6 +156,71 @@ function apply_filters( $tag, $value ) {
 function add_action( $tag, $callback, $priority = 10, $accepted_args = 1 ) {
 	CF_Test_WP_Mock::$actions[ $tag ][ $priority ][] = $callback;
 	return true;
+}
+
+function do_action( $tag ) {
+	$args = func_get_args();
+	array_shift( $args );
+	CF_Test_WP_Mock::$current_actions[]    = $tag;
+	CF_Test_WP_Mock::$did_actions[ $tag ] = isset( CF_Test_WP_Mock::$did_actions[ $tag ] )
+		? CF_Test_WP_Mock::$did_actions[ $tag ] + 1
+		: 1;
+	if ( ! empty( CF_Test_WP_Mock::$actions[ $tag ] ) ) {
+		ksort( CF_Test_WP_Mock::$actions[ $tag ] );
+		foreach ( CF_Test_WP_Mock::$actions[ $tag ] as $callbacks ) {
+			foreach ( $callbacks as $cb ) {
+				call_user_func_array( $cb, $args );
+			}
+		}
+	}
+	array_pop( CF_Test_WP_Mock::$current_actions );
+}
+
+function doing_action( $tag = null ) {
+	if ( null === $tag ) {
+		return ! empty( CF_Test_WP_Mock::$current_actions );
+	}
+	return in_array( (string) $tag, CF_Test_WP_Mock::$current_actions, true );
+}
+
+function did_action( $tag ) {
+	return isset( CF_Test_WP_Mock::$did_actions[ $tag ] ) ? (int) CF_Test_WP_Mock::$did_actions[ $tag ] : 0;
+}
+
+function wp_doing_cron() {
+	return (bool) CF_Test_WP_Mock::$doing_cron;
+}
+
+function wp_clear_scheduled_hook( $hook ) {
+	CF_Test_WP_Mock::$cleared_crons[] = (string) $hook;
+	return 1;
+}
+
+function add_query_arg( $key, $value = null, $url = '' ) {
+	if ( is_array( $key ) ) {
+		$params = $key;
+		$target = null !== $value ? (string) $value : '';
+	} else {
+		$params = array( $key => $value );
+		$target = (string) $url;
+	}
+	$sep = ( false !== strpos( $target, '?' ) ) ? '&' : '?';
+	return $target . $sep . http_build_query( $params );
+}
+
+function is_network_admin() {
+	return false;
+}
+
+function add_submenu_page( $parent_slug, $page_title, $menu_title, $capability, $menu_slug, $callback = '' ) {
+	$hook = sanitize_key( (string) $parent_slug ) . '_page_' . sanitize_key( (string) $menu_slug );
+	CF_Test_WP_Mock::$registered_menus[ $menu_slug ] = array(
+		'parent' => $parent_slug,
+		'title'  => $page_title,
+		'label'  => $menu_title,
+		'hook'   => $hook,
+	);
+	return $hook;
 }
 
 function add_shortcode( $tag, $callback ) {
@@ -171,7 +266,14 @@ function register_setting( $group, $name, $args = array() ) {
 }
 
 function add_options_page( $page_title, $menu_title, $capability, $menu_slug, $callback = '' ) {
-	return true;
+	$hook = 'settings_page_' . sanitize_key( (string) $menu_slug );
+	CF_Test_WP_Mock::$registered_menus[ $menu_slug ] = array(
+		'parent' => 'options-general.php',
+		'title'  => $page_title,
+		'label'  => $menu_title,
+		'hook'   => $hook,
+	);
+	return $hook;
 }
 
 function current_user_can( $cap ) {

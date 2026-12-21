@@ -306,8 +306,9 @@ trait Cyberforums_Connect_Settings_Validation_Trait {
 			$label                    = isset( $input['feedback_label'] ) ? sanitize_text_field( (string) $input['feedback_label'] ) : '';
 			$output['feedback_label'] = '' !== $label ? $label : $defaults['feedback_label'];
 
-			$output['feedback_auto_append'] = ! empty( $input['feedback_auto_append'] );
-			$output['whitelabel']           = ! empty( $input['whitelabel'] );
+			$output['feedback_auto_append']     = ! empty( $input['feedback_auto_append'] );
+			$output['whitelabel']               = ! empty( $input['whitelabel'] );
+			$output['delete_data_on_uninstall'] = ! empty( $input['delete_data_on_uninstall'] );
 
 			$raw_wl_url                        = isset( $input['whitelabel_feedback_url'] ) ? trim( (string) $input['whitelabel_feedback_url'] ) : '';
 			$output['whitelabel_feedback_url'] = '' !== $raw_wl_url

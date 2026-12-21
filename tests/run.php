@@ -43,6 +43,7 @@ function assert_same( $expected, $actual, $msg ) {
 
 require __DIR__ . '/suites/01-ssrf-feed-feedback.php';
 require __DIR__ . '/suites/02-comments-updater-oidc-kit.php';
+require __DIR__ . '/suites/03-l0-contracts-and-uninstall.php';
 
 echo "Tests completed: {$passed} passed, {$failed} failed.\n";
 exit( $failed > 0 ? 1 : 0 );
