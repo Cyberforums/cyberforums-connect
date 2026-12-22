@@ -46,4 +46,16 @@ require __DIR__ . '/suites/02-comments-updater-oidc-kit.php';
 require __DIR__ . '/suites/03-l0-contracts-and-uninstall.php';
 
 echo "Tests completed: {$passed} passed, {$failed} failed.\n";
+
+$php_bin = defined( 'PHP_BINARY' ) && '' !== PHP_BINARY ? PHP_BINARY : 'php';
+$pc_out  = array();
+$pc_code = 0;
+exec( escapeshellarg( $php_bin ) . ' ' . escapeshellarg( __DIR__ . '/test-plugincore-abilities.php' ) . ' 2>&1', $pc_out, $pc_code );
+foreach ( $pc_out as $line ) {
+	echo $line . "\n";
+}
+if ( 0 !== $pc_code ) {
+	$failed++;
+}
+
 exit( $failed > 0 ? 1 : 0 );
