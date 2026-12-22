@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "slug": "cyberforums-connect",
+  "name_zh": "赛博论坛连接器",
+  "name_en": "CyberForums Connect",
+  "tagline_zh": "将 WordPress 站点与赛博论坛（Discourse）标准化对接，提供评论挂载、社区帖子聚合区块与短代码、轻反馈入口及可选身份桥接。",
+  "tier": "A",
+  "brand_style": "wenpai",
+  "channel": "wenpai",
+  "multisite_profile": "M2",
+  "lifecycle": "active",
+  "version": "1.1.1",
+  "requires_wp": "6.0",
+  "tested_wp": "7.2",
+  "requires_php": "7.4",
+  "urls": {
+    "home": "https://meta.cyberforums.com/c/cyberforums/14",
+    "docs": "https://wpcy.com/document",
+    "support": "https://meta.cyberforums.com/new-topic?category_id=2&tags=cyberforums-connect"
+  },
+  "affiliated_plugins": [
+    "wp-china-yes",
+    "wpmind",
+    "wpbridge"
+  ],
+  "include_paths": [
+    "cyberforums-connect.php",
+    "uninstall.php",
+    "readme.txt",
+    "README.md",
+    "LICENSE",
+    "assets",
+    "includes",
+    "languages",
+    "lib"
+  ]
+}

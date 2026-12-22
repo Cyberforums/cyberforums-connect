@@ -1,0 +1,76 @@
+# Copyright (C) 2026 WenPai / Cyberforums
+# This file is distributed under the GPLv2 or later.
+msgid ""
+msgstr ""
+"Project-Id-Version: Cyberforums Connect 1.1.1\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/cyberforums-connect\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-12-22T08:05:09+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: cyberforums-connect\n"
+
+#. Plugin Name of the plugin
+#: cyberforums-connect.php
+msgid "Cyberforums Connect"
+msgstr ""
+
+#. Plugin URI of the plugin
+#. Author URI of the plugin
+#: cyberforums-connect.php
+msgid "https://meta.cyberforums.com/"
+msgstr ""
+
+#. Description of the plugin
+#: cyberforums-connect.php
+msgid "将 WordPress 站点与赛博论坛（Discourse）标准化对接，提供文章评论挂载、社区帖子聚合区块与短代码、轻反馈入口及可选身份桥接。"
+msgstr ""
+
+#. Author of the plugin
+#: cyberforums-connect.php
+msgid "WenPai / Cyberforums"
+msgstr ""
+
+#: cyberforums-connect.php:208
+msgid "设置"
+msgstr ""
+
+#: includes/class-cf-connect-abilities.php:114
+msgid "赛博论坛连接"
+msgstr ""
+
+#: includes/class-cf-connect-abilities.php:115
+msgid "赛博论坛连接运行状态与安全开关只读诊断工具。"
+msgstr ""
+
+#: includes/class-cf-connect-abilities.php:135
+msgid "赛博论坛连接状态诊断"
+msgstr ""
+
+#: includes/class-cf-connect-comments.php:289
+msgid "前往赛博论坛查看讨论"
+msgstr ""
+
+#: includes/class-cf-connect-comments.php:293
+msgid "社区讨论"
+msgstr ""
+
+#: includes/class-cf-connect-feed.php:417
+msgid "暂时无法获取最新社区帖子，请稍后再试。"
+msgstr ""
+
+#: includes/class-cf-connect-feed.php:420
+msgid "直接访问赛博论坛"
+msgstr ""
+
+#: includes/class-cf-connect-feed.php:429
+msgid "当前条件下暂无公开帖子。"
+msgstr ""
+
+#: includes/class-cf-connect-feed.php:467
+msgid "查看更多讨论"
+msgstr ""
