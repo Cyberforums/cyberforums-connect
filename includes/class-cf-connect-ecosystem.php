@@ -95,6 +95,8 @@ class Cyberforums_Connect_Ecosystem {
 		add_filter( 'wenpai_site_diagnostics', array( $this, 'filter_site_diagnostics' ), 10, 1 );
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Shared WenPai L0 diagnostics alias.
 		add_filter( 'wenpai_admin_ui_site_diagnostics', array( $this, 'filter_site_diagnostics' ), 10, 1 );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Shared WenPai L0 service status contract.
+		add_filter( 'wpcy_service_status', array( $this, 'filter_wpcy_service_status' ), 10, 2 );
 	}
 
 	/**
@@ -365,5 +367,119 @@ class Cyberforums_Connect_Ecosystem {
 			$summary = Cyberforums_Connect_Feedback::redact_text( $summary );
 		}
 		return $summary;
+	}
+
+	/**
+	 * Report zero-secret runtime status for WP-China-Yes `wpcy_service_status`.
+	 *
+	 * @param mixed $reports  Existing status reports keyed by slug.
+	 * @param mixed $settings Optional WPCY settings snapshot.
+	 * @return array
+	 */
+	public function filter_wpcy_service_status( $reports, $settings = array() ) {
+		unset( $settings );
+		if ( ! is_array( $reports ) ) {
+			$reports = array();
+		}
+
+		$s           = $this->settings->get_all();
+		$display     = self::display_meta( $this->settings );
+		$clean_forum = Cyberforums_Connect_Settings::validate_public_https_url(
+			isset( $s['forum_url'] ) ? (string) $s['forum_url'] : '',
+			''
+		);
+		$any_module  = ! empty( $s['comments_enabled'] ) || ! empty( $s['feed_enabled'] ) || ! empty( $s['feedback_enabled'] ) || ! empty( $s['oidc_bridge_enabled'] );
+		$ready       = '' !== $clean_forum && $any_module;
+		$action_url  = class_exists( 'Wenpai_Admin_Menu', false )
+			? Wenpai_Admin_Menu::url( Cyberforums_Connect_Settings::PAGE_SLUG )
+			: ( function_exists( 'admin_url' ) ? admin_url( 'options-general.php?page=' . Cyberforums_Connect_Settings::PAGE_SLUG ) : '' );
+
+		$reports[ self::SLUG ] = array(
+			'summary'      => $this->build_diagnostics_summary( $display ),
+			'pill'         => $ready ? '已连接' : '待配置',
+			'state'        => $ready ? 'ok' : 'warn',
+			'action_label' => '连接设置',
+			'action_url'   => $action_url,
+		);
+
+		return $reports;
+	}
+
+	/**
+	 * Render D-54 help_page() + affiliated_plugins() tab (white-label auto-hides official links).
+	 *
+	 * @param Cyberforums_Connect_Settings $settings Settings service.
+	 * @return void
+	 */
+	public static function render_help_tab( Cyberforums_Connect_Settings $settings ) {
+		$display    = self::display_meta( $settings );
+		$whitelabel = (bool) ( $display['whitelabel'] || $display['hide_links'] );
+		$version    = defined( 'CF_CONNECT_VERSION' ) ? (string) CF_CONNECT_VERSION : '1.1.1';
+		$eco        = new self( $settings );
+		$summary    = $eco->build_diagnostics_summary( $display );
+
+		if ( ! class_exists( 'Wenpai_Admin_UI', false ) || ! method_exists( 'Wenpai_Admin_UI', 'help_page' ) ) {
+			echo '<section class="card"><p>' . esc_html( $summary ) . '</p></section>';
+			return;
+		}
+
+		$quick_links = array();
+		if ( '' !== $display['docs_url'] ) {
+			$quick_links[] = array( 'icon' => 'help', 'title' => '对接指南与社区板块', 'desc' => '查看评论挂载、帖子聚合与轻反馈配置说明', 'href' => $display['docs_url'], 'target' => '_blank', 'official' => self::is_official_url( $display['docs_url'] ) );
+		}
+		if ( '' !== $display['feedback_url'] ) {
+			$quick_links[] = array( 'icon' => 'feedback', 'title' => '问题反馈', 'desc' => '提交异常排查报告或功能改进建议', 'href' => $display['feedback_url'], 'target' => '_blank', 'official' => self::is_official_url( $display['feedback_url'] ) );
+		}
+
+		$s          = $settings->get_all();
+		$diag_items = array(
+			array( 'label' => '插件版本', 'value' => $version ),
+			array( 'label' => '连接摘要', 'value' => $summary ),
+			array( 'label' => '评论模式', 'value' => ! empty( $s['comments_enabled'] ) ? (string) $s['comments_mode'] : '已关闭' ),
+			array( 'label' => '聚合缓存时长', 'value' => (int) $s['feed_cache_ttl'] . ' 秒' ),
+		);
+		$copy_text  = "Plugin: {$display['plugin_name']} {$version}
+Summary: {$summary}
+PHP: " . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+
+		Wenpai_Admin_UI::help_page(
+			array(
+				'slug'        => self::SLUG,
+				'whitelabel'  => $whitelabel,
+				'quick_links' => $quick_links,
+				'faq_title'   => '常见问题与对接指南',
+				'groups'      => array(
+					array(
+						'title' => '评论、聚合与白标说明',
+						'items' => array(
+							array( 'q' => '文章页底部没有显示论坛评论区怎么办？', 'a' => '请确认「基础与开关」中已开启评论挂载，且当前文章类型已在「评论与聚合」里勾选，同时目标论坛已将本站域名加入允许嵌入名单。' ),
+							array( 'q' => '社区帖子聚合区块多久刷新一次？', 'a' => '默认缓存 600 秒（10 分钟），可在「评论与聚合」调整缓存时长（60 至 86400 秒），避免每次访问直接请求远端论坛接口。' ),
+							array( 'q' => '白标模式开启后会影响哪些链接？', 'a' => '开启白标或 WPCY_WHITELABEL_HIDE_LINKS 后，系统将自动隐藏赛博论坛与文派官方外链及未安装生态推荐，仅保留您自定义的品牌与支持地址。' ),
+						),
+					),
+				),
+				'diagnostics' => array(
+					'title'      => '连接环境诊断摘要（零凭据）',
+					'desc'       => '仅包含脱敏后的连接与模块开关状态，不包含任何 API 密钥、令牌或用户邮箱。',
+					'items'      => $diag_items,
+					'copy_text'  => $copy_text,
+					'copy_label' => '复制诊断信息',
+				),
+			)
+		);
+
+		Wenpai_Admin_UI::affiliated_plugins(
+			array(
+				'current_slug'    => self::SLUG,
+				'only'            => array( 'wp-china-yes', 'wpavatar', 'wpmind' ),
+				'show_learn_more' => true,
+				'whitelabel'      => $whitelabel,
+				'synergies'       => array(
+					'wp-china-yes' => '在文派叶子统一巡检赛博论坛连接状态并管理国内更新通道。',
+					'wpavatar'     => '为站点评论区与论坛聚合作者头像提供国内 Cravatar 加速与离线兜底。',
+					'wpmind'       => '在社区问答与评论互动场景联动站内多模型 AI 摘要与辅助回复。',
+				),
+			)
+		);
 	}
 }

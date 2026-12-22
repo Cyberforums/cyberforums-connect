@@ -144,6 +144,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 			array( 'id' => 'general', 'label' => '基础与开关', 'url' => $this->tab_url( 'general' ), 'icon_html' => $svg( 'home' ) ),
 			array( 'id' => 'content', 'label' => '评论与聚合', 'url' => $this->tab_url( 'content' ), 'icon_html' => $svg( 'equalizer' ) ),
 			array( 'id' => 'feedback', 'label' => '反馈与身份', 'url' => $this->tab_url( 'feedback' ), 'icon_html' => $svg( 'feedback' ) ),
+			array( 'id' => 'help', 'label' => '帮助与生态', 'url' => $this->tab_url( 'help' ), 'icon_html' => $svg( 'help' ) ),
 		);
 		$shell = Cyberforums_Connect_Ecosystem::build_shell_config( $this, $tab, $this->tab_url( 'general' ), $tabs, $svg );
 
@@ -158,12 +159,22 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 			'general'  => array( '基础与开关', '配置赛博论坛主站地址，并按需开启各独立功能模块。' ),
 			'content'  => array( '评论与聚合', '设置文章/产品页评论挂载规则与社区帖子聚合缓存。' ),
 			'feedback' => array( '反馈与身份', '配置全站轻反馈入口、白标隐藏策略与可选统一登录接口。' ),
+			'help'     => array( '帮助与生态', '查看赛博论坛对接指南、环境诊断摘要与已互联的文派生态插件。' ),
 		);
 		if ( $has_shell ) {
 			Wenpai_Admin_Shell::page_head( $tab_titles[ $tab ][0], $tab_titles[ $tab ][1] );
 		}
 		if ( function_exists( 'settings_errors' ) ) {
 			settings_errors();
+		}
+		if ( 'help' === $tab ) {
+			Cyberforums_Connect_Ecosystem::render_help_tab( $this );
+			if ( $has_shell ) {
+				Wenpai_Admin_Shell::close( $shell );
+			} else {
+				echo '</div>';
+			}
+			return;
 		}
 		?>
 		<form method="post" action="options.php" class="wenpai-stack">

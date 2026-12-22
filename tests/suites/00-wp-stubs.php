@@ -398,3 +398,18 @@ function wp_remote_retrieve_body( $response ) {
 	return is_array( $response ) && isset( $response['body'] ) ? (string) $response['body'] : '';
 }
 
+
+if ( ! function_exists( 'sanitize_html_class' ) ) {
+	function sanitize_html_class( $classname, $fallback = '' ) {
+		$sanitized = preg_replace( '|%[a-fA-F0-9][a-fA-F0-9]|', '', (string) $classname );
+		$sanitized = preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $sanitized );
+		return '' === $sanitized ? (string) $fallback : $sanitized;
+	}
+}
+
+if ( ! function_exists( 'wp_kses_allowed_html' ) ) {
+	function wp_kses_allowed_html( $context = 'post' ) {
+		unset( $context );
+		return array();
+	}
+}
