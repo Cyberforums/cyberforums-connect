@@ -94,7 +94,7 @@ class Cyberforums_Connect_Settings {
 	 */
 	public static function normalize_tab( $raw ) {
 		$tab = sanitize_key( (string) $raw );
-		return in_array( $tab, array( 'general', 'content', 'feedback' ), true ) ? $tab : 'general';
+		return in_array( $tab, array( 'general', 'content', 'feedback', 'help' ), true ) ? $tab : 'general';
 	}
 
 	/**

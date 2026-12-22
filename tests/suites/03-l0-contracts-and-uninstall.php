@@ -197,3 +197,70 @@ require dirname( __DIR__, 2 ) . '/uninstall.php';
 
 assert_same( null, get_option( 'cf_connect_settings', null ), 'Opt-in delete_data_on_uninstall removes cf_connect_settings option' );
 assert_same( false, get_transient( 'cf_connect_update_metadata' ), 'Opt-in uninstall removes transients' );
+
+
+// --- D-54 Help tab, affiliated_plugins allowlist, wpcy_service_status, and readme Tested up to 7.2 ---
+CF_Test_WP_Mock::reset();
+$readme_src = (string) file_get_contents( dirname( __DIR__, 2 ) . '/readme.txt' );
+assert_true( false !== strpos( $readme_src, 'Tested up to: 7.2' ), 'readme.txt declares Tested up to: 7.2' );
+assert_same( 'help', Cyberforums_Connect_Settings::normalize_tab( 'help' ), 'normalize_tab accepts help tab' );
+
+$cf_settings_l0 = new Cyberforums_Connect_Settings();
+$cf_eco_l0      = new Cyberforums_Connect_Ecosystem( $cf_settings_l0 );
+$cf_eco_l0->init();
+
+// wpcy_service_status reports ok when forum_url + module enabled and leaks zero secrets/API keys.
+update_option(
+	Cyberforums_Connect_Settings::OPTION_KEY,
+	array(
+		'forum_url'        => 'https://meta.cyberforums.com',
+		'comments_enabled' => true,
+		'feed_enabled'     => true,
+		'api_key'          => 'SECRET-CF-API-KEY-999',
+	)
+);
+$svc_ok = apply_filters( 'wpcy_service_status', array(), array() );
+assert_true(
+	isset( $svc_ok['cyberforums-connect'] )
+	&& 'ok' === $svc_ok['cyberforums-connect']['state']
+	&& '' !== $svc_ok['cyberforums-connect']['action_url']
+	&& false === strpos( (string) json_encode( $svc_ok ), 'SECRET-CF-API-KEY-999' ),
+	'wpcy_service_status reports ok state with action_url and zero secrets'
+);
+
+// wpcy_service_status reports warn when all modules disabled.
+update_option(
+	Cyberforums_Connect_Settings::OPTION_KEY,
+	array(
+		'forum_url'           => 'https://meta.cyberforums.com',
+		'comments_enabled'    => false,
+		'feed_enabled'        => false,
+		'feedback_enabled'    => false,
+		'oidc_bridge_enabled' => false,
+	)
+);
+$svc_warn = apply_filters( 'wpcy_service_status', array(), array() );
+assert_true( isset( $svc_warn['cyberforums-connect'] ) && 'warn' === $svc_warn['cyberforums-connect']['state'], 'wpcy_service_status reports warn state when all modules disabled' );
+
+// D-54 help_page() + affiliated_plugins (wp-china-yes, wpavatar, wpmind) + white-label auto-hide.
+if ( function_exists( 'wenpai_admin_ui_boot' ) ) {
+	wenpai_admin_ui_boot();
+}
+ob_start();
+Cyberforums_Connect_Ecosystem::render_help_tab( $cf_settings_l0 );
+$cf_help_html = (string) ob_get_clean();
+assert_true( false !== strpos( $cf_help_html, 'wenpai-help-page' ) && false !== strpos( $cf_help_html, '连接环境诊断摘要' ), 'render_help_tab renders Wenpai_Admin_UI::help_page()' );
+assert_true( false !== strpos( $cf_help_html, '文派叶子' ) && false !== strpos( $cf_help_html, '文派头像' ) && false !== strpos( $cf_help_html, '文派心思' ), 'render_help_tab renders affiliated_plugins allowlist (wp-china-yes, wpavatar, wpmind)' );
+assert_true( false === strpos( $cf_help_html, 'SECRET-CF-API-KEY-999' ), 'help_page leaks zero API keys' );
+
+update_option(
+	Cyberforums_Connect_Settings::OPTION_KEY,
+	array(
+		'forum_url'  => 'https://meta.cyberforums.com',
+		'whitelabel' => true,
+	)
+);
+ob_start();
+Cyberforums_Connect_Ecosystem::render_help_tab( $cf_settings_l0 );
+$cf_wl_help = (string) ob_get_clean();
+assert_true( false === strpos( $cf_wl_help, 'meta.cyberforums.com' ) && false === strpos( $cf_wl_help, 'wpcy.com' ), 'render_help_tab auto-hides official links under white-label' );
