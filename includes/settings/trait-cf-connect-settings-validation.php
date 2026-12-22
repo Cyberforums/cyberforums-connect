@@ -232,7 +232,7 @@ trait Cyberforums_Connect_Settings_Validation_Trait {
 	 * @param mixed $input Raw option input.
 	 * @return array
 	 */
-	public function sanitize( $input ) {
+	public function sanitize( $input, $as_network = false ) {
 		$defaults = self::defaults();
 		if ( ! is_array( $input ) ) {
 			return $defaults;
@@ -240,7 +240,7 @@ trait Cyberforums_Connect_Settings_Validation_Trait {
 
 		$active_tab = isset( $input['_active_tab'] ) ? sanitize_key( (string) $input['_active_tab'] ) : '';
 		$is_tabbed  = in_array( $active_tab, array( 'general', 'content', 'feedback' ), true );
-		$output     = $is_tabbed ? $this->get_all() : $defaults;
+		$output     = $is_tabbed ? $this->get_all( (bool) $as_network ) : $defaults;
 
 		if ( ! $is_tabbed || 'general' === $active_tab ) {
 			$output['forum_url'] = self::validate_public_https_url(
@@ -319,6 +319,10 @@ trait Cyberforums_Connect_Settings_Validation_Trait {
 				isset( $input['deerlogin_sso_url'] ) ? (string) $input['deerlogin_sso_url'] : '',
 				$defaults['deerlogin_sso_url']
 			);
+		}
+
+		if ( ! $as_network && class_exists( 'Cyberforums_Connect_Multisite_Store', false ) ) {
+			$output = Cyberforums_Connect_Multisite_Store::enforce_subsite_save( $output, Cyberforums_Connect_Multisite_Store::read_site_raw() );
 		}
 
 		return $output;

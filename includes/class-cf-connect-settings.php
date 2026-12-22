@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/class-cf-connect-multisite-store.php';
+require_once __DIR__ . '/class-cf-connect-multisite-ui.php';
+require_once __DIR__ . '/class-cf-connect-telemetry.php';
 require_once __DIR__ . '/class-cf-connect-ecosystem.php';
 require_once __DIR__ . '/settings/trait-cf-connect-settings-validation.php';
 require_once __DIR__ . '/settings/trait-cf-connect-settings-admin-ui.php';
@@ -94,7 +97,10 @@ class Cyberforums_Connect_Settings {
 	 */
 	public static function normalize_tab( $raw ) {
 		$tab = sanitize_key( (string) $raw );
-		return in_array( $tab, array( 'general', 'content', 'feedback', 'help' ), true ) ? $tab : 'general';
+		$allowed = ( function_exists( 'is_network_admin' ) && is_network_admin() )
+			? array( 'general', 'content', 'feedback', 'network', 'help' )
+			: array( 'general', 'content', 'feedback', 'help' );
+		return in_array( $tab, $allowed, true ) ? $tab : 'general';
 	}
 
 	/**
@@ -131,7 +137,10 @@ class Cyberforums_Connect_Settings {
 	 *
 	 * @return array
 	 */
-	public function get_all() {
+	public function get_all( $as_network = false ) {
+		if ( class_exists( 'Cyberforums_Connect_Multisite_Store', false ) ) {
+			return Cyberforums_Connect_Multisite_Store::get_all( (bool) $as_network );
+		}
 		$stored = get_option( self::OPTION_KEY, array() );
 		if ( ! is_array( $stored ) ) {
 			$stored = array();

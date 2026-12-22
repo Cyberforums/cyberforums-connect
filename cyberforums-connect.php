@@ -35,8 +35,14 @@ if ( is_readable( CF_CONNECT_DIR . 'lib/wenpai-admin-ui/core/load.php' ) ) {
 	require_once CF_CONNECT_DIR . 'lib/wenpai-admin-ui/core/load.php';
 }
 
+require_once CF_CONNECT_DIR . 'includes/class-cf-connect-multisite-store.php';
+require_once CF_CONNECT_DIR . 'includes/class-cf-connect-multisite-ui.php';
+require_once CF_CONNECT_DIR . 'includes/class-cf-connect-telemetry.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-ecosystem.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-settings.php';
+require_once CF_CONNECT_DIR . 'includes/demo/class-cf-connect-demo-catalog.php';
+require_once CF_CONNECT_DIR . 'includes/demo/class-cf-connect-demo-fixtures.php';
+require_once CF_CONNECT_DIR . 'includes/demo/class-cf-connect-demo-cli.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-updater.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-abilities.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-comments.php';
@@ -155,8 +161,13 @@ final class Cyberforums_Connect {
 	 * @return void
 	 */
 	private function register_hooks() {
+		Cyberforums_Connect_Telemetry::init( $this->settings );
 		$this->ecosystem->init();
 		$this->settings->init();
+		Cyberforums_Connect_Multisite_UI::init( $this->settings );
+		if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) ) {
+			\WP_CLI::add_command( 'cyberforums-connect demo', 'Cyberforums_Connect_Demo_CLI' );
+		}
 		$this->updater->init();
 		$this->comments->init();
 		$this->feed->init();
@@ -249,7 +260,7 @@ function cf_connect_deactivate() {
 	if ( ! function_exists( 'wp_clear_scheduled_hook' ) ) {
 		return;
 	}
-	foreach ( array( 'cf_connect_refresh_feed', 'cf_connect_cleanup_cache', 'cyberforums_connect_cron' ) as $hook ) {
+	foreach ( array( 'cf_connect_refresh_feed', 'cf_connect_cleanup_cache', 'cyberforums_connect_cron', 'wenpai_core_usage_beacon_cyberforums_connect' ) as $hook ) {
 		wp_clear_scheduled_hook( $hook );
 	}
 }

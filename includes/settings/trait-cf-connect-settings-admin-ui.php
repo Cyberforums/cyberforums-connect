@@ -37,6 +37,9 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 	 * @return void
 	 */
 	public function register_menu() {
+		if ( function_exists( 'is_multisite' ) && is_multisite() && class_exists( 'Cyberforums_Connect_Multisite_Store', false ) && Cyberforums_Connect_Multisite_Store::should_hide_subsite_menu() ) {
+			return;
+		}
 		$display = class_exists( 'Cyberforums_Connect_Ecosystem', false )
 			? Cyberforums_Connect_Ecosystem::display_meta( $this )
 			: array( 'brand' => '赛博论坛连接' );
@@ -101,64 +104,59 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 	 * @param string $tab Tab key.
 	 * @return string
 	 */
-	private function tab_url( $tab ) {
-		$clean_tab = self::normalize_tab( $tab );
+	private function tab_url( $tab, $is_network = false ) {
+		$clean_tab = ( $is_network && 'network' === $tab ) ? 'network' : self::normalize_tab( $tab );
+		if ( $is_network && class_exists( 'Cyberforums_Connect_Multisite_UI', false ) ) {
+			return Cyberforums_Connect_Multisite_UI::network_settings_url( array( 'tab' => $clean_tab ) );
+		}
 		if ( class_exists( 'Wenpai_Admin_Menu', false ) ) {
 			return Wenpai_Admin_Menu::url( self::PAGE_SLUG, array( 'tab' => $clean_tab ) );
 		}
-		return admin_url(
-			'options-general.php?' . http_build_query(
-				array(
-					'page' => self::PAGE_SLUG,
-					'tab'  => $clean_tab,
-				)
-			)
-		);
+		return admin_url( 'options-general.php?' . http_build_query( array( 'page' => self::PAGE_SLUG, 'tab' => $clean_tab ) ) );
 	}
 
 	/**
 	 * Render settings page using Tier-A wenpai-admin-ui 4.0 shell.
 	 *
+	 * @param bool $is_network Optional Network Admin flag.
 	 * @return void
 	 */
-	public function render_page() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+	public function render_page( $is_network = false ) {
+		$is_net = (bool) $is_network || ( function_exists( 'is_network_admin' ) && is_network_admin() );
+		if ( ! current_user_can( $is_net ? 'manage_network_options' : 'manage_options' ) ) {
 			return;
 		}
-
 		if ( function_exists( 'wenpai_admin_ui_boot' ) ) {
 			wenpai_admin_ui_boot();
 		}
-
-		$s          = $this->get_all();
-		$tab        = isset( $_GET['tab'] ) ? self::normalize_tab( (string) $_GET['tab'] ) : 'general'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$post_types = function_exists( 'get_post_types' )
-			? get_post_types( array( 'public' => true ), 'objects' )
-			: array();
-
-		$svg = static function ( $name ) {
+		$s          = $this->get_all( $is_net );
+		$raw_tab    = isset( $_GET['tab'] ) ? sanitize_key( (string) $_GET['tab'] ) : 'general'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$tab        = ( $is_net && 'network' === $raw_tab ) ? 'network' : self::normalize_tab( $raw_tab );
+		$post_types = function_exists( 'get_post_types' ) ? get_post_types( array( 'public' => true ), 'objects' ) : array();
+		$svg        = static function ( $name ) {
 			return class_exists( 'Wenpai_Admin_Icons', false ) ? Wenpai_Admin_Icons::svg( $name ) : '';
 		};
 
 		$tabs = array(
-			array( 'id' => 'general', 'label' => '基础与开关', 'url' => $this->tab_url( 'general' ), 'icon_html' => $svg( 'home' ) ),
-			array( 'id' => 'content', 'label' => '评论与聚合', 'url' => $this->tab_url( 'content' ), 'icon_html' => $svg( 'equalizer' ) ),
-			array( 'id' => 'feedback', 'label' => '反馈与身份', 'url' => $this->tab_url( 'feedback' ), 'icon_html' => $svg( 'feedback' ) ),
-			array( 'id' => 'help', 'label' => '帮助与生态', 'url' => $this->tab_url( 'help' ), 'icon_html' => $svg( 'help' ) ),
+			array( 'id' => 'general', 'label' => '基础与开关', 'url' => $this->tab_url( 'general', $is_net ), 'icon_html' => $svg( 'home' ) ),
+			array( 'id' => 'content', 'label' => '评论与聚合', 'url' => $this->tab_url( 'content', $is_net ), 'icon_html' => $svg( 'equalizer' ) ),
+			array( 'id' => 'feedback', 'label' => '反馈与身份', 'url' => $this->tab_url( 'feedback', $is_net ), 'icon_html' => $svg( 'feedback' ) ),
 		);
-		$shell = Cyberforums_Connect_Ecosystem::build_shell_config( $this, $tab, $this->tab_url( 'general' ), $tabs, $svg );
-
+		if ( $is_net ) {
+			$tabs[] = array( 'id' => 'network', 'label' => '文派多站点', 'url' => $this->tab_url( 'network', true ), 'icon_html' => $svg( 'server' ) );
+		}
+		$tabs[]    = array( 'id' => 'help', 'label' => '帮助与生态', 'url' => $this->tab_url( 'help', $is_net ), 'icon_html' => $svg( 'help' ) );
+		$shell     = Cyberforums_Connect_Ecosystem::build_shell_config( $this, $tab, $this->tab_url( 'general', $is_net ), $tabs, $svg );
 		$has_shell = class_exists( 'Wenpai_Admin_Shell', false );
+		echo $has_shell ? '' : '<div class="wrap wenpai-app">';
 		if ( $has_shell ) {
 			Wenpai_Admin_Shell::open( $shell );
-		} else {
-			echo '<div class="wrap">';
 		}
-
 		$tab_titles = array(
 			'general'  => array( '基础与开关', '配置赛博论坛主站地址，并按需开启各独立功能模块。' ),
 			'content'  => array( '评论与聚合', '设置文章/产品页评论挂载规则与社区帖子聚合缓存。' ),
 			'feedback' => array( '反馈与身份', '配置全站轻反馈入口、白标隐藏策略与可选统一登录接口。' ),
+			'network'  => array( '文派多站点策略', '统一管理多站点全网默认社区连接参数、字段锁定与子站菜单策略。' ),
 			'help'     => array( '帮助与生态', '查看赛博论坛对接指南、环境诊断摘要与已互联的文派生态插件。' ),
 		);
 		if ( $has_shell ) {
@@ -168,7 +166,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 			settings_errors();
 		}
 		if ( 'help' === $tab ) {
-			Cyberforums_Connect_Ecosystem::render_help_tab( $this );
+			Cyberforums_Connect_Ecosystem::render_help_tab( $this, $is_net );
 			if ( $has_shell ) {
 				Wenpai_Admin_Shell::close( $shell );
 			} else {
@@ -176,12 +174,23 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 			}
 			return;
 		}
+		$ms_meta = static function ( string $key ) use ( $is_net ): string {
+			return class_exists( 'Cyberforums_Connect_Multisite_UI', false ) ? Cyberforums_Connect_Multisite_UI::field_meta_html( $key, $is_net ) : '';
+		};
+		$ms_ro   = static function ( string $key ) use ( $is_net ): string {
+			return ( class_exists( 'Cyberforums_Connect_Multisite_UI', false ) && Cyberforums_Connect_Multisite_UI::is_field_readonly( $key, $is_net ) ) ? ' disabled="disabled"' : '';
+		};
+		if ( class_exists( 'Cyberforums_Connect_Multisite_UI', false ) ) {
+			Cyberforums_Connect_Multisite_UI::render_scope_banner( $is_net, Cyberforums_Connect_Multisite_Store::tab_keys( $tab ), $tab );
+		}
+		$form_action = $is_net ? 'edit.php?action=' . Cyberforums_Connect_Multisite_UI::NETWORK_SAVE_ACTION : 'options.php';
 		?>
-		<form method="post" action="options.php" class="wenpai-stack">
-			<?php settings_fields( 'cf_connect_settings_group' ); ?>
+		<form method="post" action="<?php echo esc_attr( $form_action ); ?>" class="wenpai-stack">
+			<?php $is_net ? ( function_exists( 'wp_nonce_field' ) && wp_nonce_field( Cyberforums_Connect_Multisite_UI::NONCE_ACTION ) ) : settings_fields( 'cf_connect_settings_group' ); ?>
 			<input type="hidden" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[_active_tab]" value="<?php echo esc_attr( $tab ); ?>" />
-
-			<?php if ( 'general' === $tab ) : ?>
+			<?php if ( 'network' === $tab && $is_net ) : ?>
+				<?php Cyberforums_Connect_Multisite_UI::render_network_tab(); ?>
+			<?php elseif ( 'general' === $tab ) : ?>
 				<section class="card">
 					<div class="card-head">
 						<div class="card-head-text">
@@ -190,13 +199,13 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 						</div>
 					</div>
 					<div class="field">
-						<label for="cf_connect_forum_url">论坛主站地址</label>
+						<label for="cf_connect_forum_url">论坛主站地址<?php echo $ms_meta( 'forum_url' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 						<input
 							id="cf_connect_forum_url"
 							type="url"
 							name="<?php echo esc_attr( self::OPTION_KEY ); ?>[forum_url]"
 							value="<?php echo esc_attr( $s['forum_url'] ); ?>"
-							placeholder="https://meta.cyberforums.com"
+							placeholder="https://meta.cyberforums.com"<?php echo $ms_ro( 'forum_url' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 						/>
 						<p class="d">仅允许公网 HTTPS 地址，默认指向 <code>https://meta.cyberforums.com</code>。</p>
 					</div>
@@ -211,7 +220,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 					</div>
 					<div class="simple-row">
 						<div class="simple-row-text">
-							<label for="cf_connect_comments_enabled">文章与产品页评论挂载</label>
+							<label for="cf_connect_comments_enabled">文章与产品页评论挂载<?php echo $ms_meta( 'comments_enabled' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 							<p class="d">开启后按规则挂载评论区；若站点已启用独立评论插件会自动避让。</p>
 						</div>
 						<label class="switch">
@@ -221,7 +230,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 					</div>
 					<div class="simple-row">
 						<div class="simple-row-text">
-							<label for="cf_connect_feed_enabled">社区帖子聚合短代码与区块</label>
+							<label for="cf_connect_feed_enabled">社区帖子聚合短代码与区块<?php echo $ms_meta( 'feed_enabled' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 							<p class="d">提供 <code>[cyberforums_feed]</code> 短代码与 Gutenberg 区块，带缓存与故障降级。</p>
 						</div>
 						<label class="switch">
@@ -231,7 +240,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 					</div>
 					<div class="simple-row">
 						<div class="simple-row-text">
-							<label for="cf_connect_feedback_enabled">全站轻反馈入口</label>
+							<label for="cf_connect_feedback_enabled">全站轻反馈入口<?php echo $ms_meta( 'feedback_enabled' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 							<p class="d">提供 <code>[cyberforums_feedback]</code> 预填发帖按钮，自动脱敏且支持白标隐藏。</p>
 						</div>
 						<label class="switch">
@@ -241,7 +250,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 					</div>
 					<div class="simple-row">
 						<div class="simple-row-text">
-							<label for="cf_connect_oidc_bridge_enabled">身份桥接接口（可选）</label>
+							<label for="cf_connect_oidc_bridge_enabled">身份桥接接口（可选）<?php echo $ms_meta( 'oidc_bridge_enabled' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 							<p class="d">默认关闭；开启后向主题与扩展提供 <code>cf_connect_login_url()</code> 辅助函数。</p>
 						</div>
 						<label class="switch">
@@ -263,7 +272,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 						</div>
 					</div>
 					<div class="field">
-						<label for="cf_connect_comments_mode">挂载模式</label>
+						<label for="cf_connect_comments_mode">挂载模式<?php echo $ms_meta( 'comments_mode' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 						<select id="cf_connect_comments_mode" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[comments_mode]">
 							<option value="product_comments" <?php selected( $s['comments_mode'], 'product_comments' ); ?>>产品评论挂件（兼容 product-comments）</option>
 							<option value="discourse_embed" <?php selected( $s['comments_mode'], 'discourse_embed' ); ?>>Discourse 原生嵌入</option>
@@ -332,7 +341,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 						<p class="d">留空则拉取全站最新公开帖子，可在短代码或区块属性中单独覆盖。</p>
 					</div>
 					<div class="field">
-						<label for="cf_connect_feed_cache_ttl">缓存时长（秒）</label>
+						<label for="cf_connect_feed_cache_ttl">缓存时长（秒）<?php echo $ms_meta( 'feed_cache_ttl' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 						<input
 							id="cf_connect_feed_cache_ttl"
 							type="number"
@@ -378,7 +387,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 						<p class="d">多个标签用英文逗号分隔，例如 <code>bug,wordpress</code>。</p>
 					</div>
 					<div class="field">
-						<label for="cf_connect_feedback_label">按钮文案</label>
+						<label for="cf_connect_feedback_label">按钮文案<?php echo $ms_meta( 'feedback_label' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 						<input
 							id="cf_connect_feedback_label"
 							type="text"
@@ -398,7 +407,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 					</div>
 					<div class="simple-row">
 						<div class="simple-row-text">
-							<label for="cf_connect_whitelabel">启用白标模式</label>
+							<label for="cf_connect_whitelabel">启用白标模式<?php echo $ms_meta( 'whitelabel' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 							<p class="d">开启且未填写自定义反馈地址时，自动隐藏赛博论坛反馈链接。</p>
 						</div>
 						<label class="switch">
@@ -426,7 +435,7 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 						</div>
 					</div>
 					<div class="field">
-						<label for="cf_connect_deerlogin_sso_url">DeerLogin 统一登录地址</label>
+						<label for="cf_connect_deerlogin_sso_url">DeerLogin 统一登录地址<?php echo $ms_meta( 'deerlogin_sso_url' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 						<input
 							id="cf_connect_deerlogin_sso_url"
 							type="url"

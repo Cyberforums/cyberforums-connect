@@ -41,6 +41,7 @@ PY
 run_test() {
   php tests/run.php
   php tests/test-m119-modularity.php
+  php tests/unit-golden-template-v0162.php
   echo "TEST PASS (cyberforums-connect)"
 }
 
