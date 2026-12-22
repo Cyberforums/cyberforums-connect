@@ -31,10 +31,14 @@ define( 'CF_CONNECT_URL', plugin_dir_url( __FILE__ ) );
 if ( is_readable( CF_CONNECT_DIR . 'lib/wenpai-admin-ui/php/load.php' ) ) {
 	require_once CF_CONNECT_DIR . 'lib/wenpai-admin-ui/php/load.php';
 }
+if ( is_readable( CF_CONNECT_DIR . 'lib/wenpai-admin-ui/core/load.php' ) ) {
+	require_once CF_CONNECT_DIR . 'lib/wenpai-admin-ui/core/load.php';
+}
 
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-ecosystem.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-settings.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-updater.php';
+require_once CF_CONNECT_DIR . 'includes/class-cf-connect-abilities.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-comments.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-feed.php';
 require_once CF_CONNECT_DIR . 'includes/class-cf-connect-blocks.php';
@@ -110,6 +114,13 @@ final class Cyberforums_Connect {
 	public $oidc;
 
 	/**
+	 * WP 6.9+ Core Abilities and EcoServiceGuard module.
+	 *
+	 * @var Cyberforums_Connect_Abilities
+	 */
+	public $abilities;
+
+	/**
 	 * Get singleton instance.
 	 *
 	 * @return Cyberforums_Connect
@@ -133,6 +144,7 @@ final class Cyberforums_Connect {
 		$this->blocks    = new Cyberforums_Connect_Blocks( $this->settings, $this->feed );
 		$this->feedback  = new Cyberforums_Connect_Feedback( $this->settings );
 		$this->oidc      = new Cyberforums_Connect_OIDC( $this->settings );
+		$this->abilities = new Cyberforums_Connect_Abilities( $this->settings );
 
 		$this->register_hooks();
 	}
@@ -151,6 +163,7 @@ final class Cyberforums_Connect {
 		$this->blocks->init();
 		$this->feedback->init();
 		$this->oidc->init();
+		$this->abilities->init();
 
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_frontend_assets' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( CF_CONNECT_FILE ), array( $this, 'add_settings_link' ) );

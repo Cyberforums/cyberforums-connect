@@ -2,10 +2,10 @@
 /**
  * Standalone plugin updater for updates.wenpai.net.
  *
- * Strictly passive: never attaches to `admin_init` or ordinary page rendering,
- * yields to `wenpai_updater_override` / upstream payloads, enforces a 5s short
- * timeout and 15-minute negative cache, and blocks synchronous outbound HTTP
- * if WordPress triggers update checks inside `admin_init` or template render.
+ * Thin adapter delegating runtime update checks, plugin modal metadata, and
+ * package integrity verification to `\WenPai\PluginCore\Updater\UpdaterClient`
+ * while preserving the `Cyberforums_Connect_Updater` class signature, render
+ * context guard, and offline test compatibility.
  *
  * @package CyberforumsConnect
  */
@@ -15,81 +15,41 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Self-contained updater without external updater libraries.
+ * Thin adapter wrapping `WenPai\PluginCore\Updater\UpdaterClient`.
  */
 class Cyberforums_Connect_Updater {
 
-	/**
-	 * Plugin slug.
-	 *
-	 * @var string
-	 */
-	const SLUG = 'cyberforums-connect';
-
-	/**
-	 * Update metadata endpoint on WenPai Cloud Bridge.
-	 *
-	 * @var string
-	 */
-	const METADATA_URL = 'https://updates.wenpai.net/api/v1/plugins/cyberforums-connect/info';
-
-	/**
-	 * Transient cache key.
-	 *
-	 * @var string
-	 */
-	const TRANSIENT_KEY = 'cf_connect_update_metadata';
-
-	/**
-	 * Outbound HTTP timeout in seconds.
-	 *
-	 * @var int
-	 */
-	const HTTP_TIMEOUT = 5;
-
-	/**
-	 * Negative cache duration in seconds (15 minutes).
-	 *
-	 * @var int
-	 */
+	const SLUG               = 'cyberforums-connect';
+	const API_URL            = 'https://updates.wenpai.net/api/v1';
+	const HOME_URL           = 'https://meta.cyberforums.com/';
+	const METADATA_URL       = 'https://updates.wenpai.net/api/v1/plugins/cyberforums-connect/info';
+	const TRANSIENT_KEY      = 'cf_connect_update_metadata';
+	const HTTP_TIMEOUT       = 5;
 	const NEGATIVE_CACHE_TTL = 900;
 
 	/**
 	 * Allowed package download hosts.
 	 *
-	 * @var array
+	 * @var array<int, string>
 	 */
 	const ALLOWED_PACKAGE_HOSTS = array(
 		'downloads.feicode.com',
 		'updates.wenpai.net',
 	);
 
-	/**
-	 * Main plugin file path.
-	 *
-	 * @var string
-	 */
+	/** @var string */
 	private $plugin_file;
 
-	/**
-	 * Plugin basename.
-	 *
-	 * @var string
-	 */
+	/** @var string */
 	private $basename;
 
-	/**
-	 * Current installed plugin version.
-	 *
-	 * @var string
-	 */
+	/** @var string */
 	private $version;
 
-	/**
-	 * Whether WordPress update filters were registered by this instance.
-	 *
-	 * @var bool
-	 */
+	/** @var \WenPai\PluginCore\Updater\UpdaterClient|null */
+	private $client = null;
+
+	/** @var bool */
 	private $hooks_registered = false;
 
 	/**
@@ -102,6 +62,21 @@ class Cyberforums_Connect_Updater {
 		$this->plugin_file = $plugin_file;
 		$this->basename    = plugin_basename( $plugin_file );
 		$this->version     = $version;
+
+		$this->ensure_core_loaded();
+		$this->client = $this->build_core_client();
+	}
+
+	/**
+	 * Return the underlying PluginCore UpdaterClient when booted.
+	 *
+	 * @return \WenPai\PluginCore\Updater\UpdaterClient|null
+	 */
+	public function get_client() {
+		if ( null === $this->client ) {
+			$this->client = $this->build_core_client();
+		}
+		return $this->client;
 	}
 
 	/**
@@ -114,7 +89,7 @@ class Cyberforums_Connect_Updater {
 	}
 
 	/**
-	 * Check whether centralized updater takeover (`wenpai_updater_override`) is active.
+	 * Check whether centralized updater takeover is active.
 	 *
 	 * @return bool
 	 */
@@ -122,11 +97,14 @@ class Cyberforums_Connect_Updater {
 		if ( ! function_exists( 'apply_filters' ) ) {
 			return false;
 		}
-		if ( (bool) apply_filters( 'cf_connect_updater_override', false, self::SLUG ) ) {
+		if ( (bool) apply_filters( 'cf_connect_updater_override', false, self::SLUG, $this->basename ) ) {
+			return true;
+		}
+		if ( (bool) apply_filters( 'cyberforums_connect_updater_override', false, self::SLUG, $this->basename ) ) {
 			return true;
 		}
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Shared WenPai updater takeover hook.
-		return (bool) apply_filters( 'wenpai_updater_override', false, self::SLUG );
+		return (bool) apply_filters( 'wenpai_updater_override', false, self::SLUG, $this->basename );
 	}
 
 	/**
@@ -165,6 +143,17 @@ class Cyberforums_Connect_Updater {
 		}
 		add_filter( 'update_plugins_updates.wenpai.net', array( $this, 'check_update' ), 10, 4 );
 		add_filter( 'plugins_api', array( $this, 'plugin_info' ), 20, 3 );
+
+		$client = $this->get_client();
+		if ( null !== $client ) {
+			$guard = $client->get_integrity_guard();
+			add_filter( 'upgrader_pre_download', array( $guard, 'enforce_pre_download' ), 1, 4 );
+			add_filter( 'upgrader_pre_download', array( $guard, 'verify_final_download' ), PHP_INT_MAX, 4 );
+			if ( function_exists( 'add_action' ) ) {
+				add_action( 'upgrader_process_complete', array( $client, 'on_upgrader_complete' ), 10, 2 );
+			}
+		}
+
 		$this->hooks_registered = true;
 	}
 
@@ -202,8 +191,7 @@ class Cyberforums_Connect_Updater {
 			return false;
 		}
 
-		$path = isset( $parts['path'] ) ? trim( (string) $parts['path'] ) : '';
-		if ( '' === $path || '/' === $path ) {
+		if ( isset( $parts['port'] ) && 443 !== (int) $parts['port'] ) {
 			return false;
 		}
 
@@ -211,212 +199,207 @@ class Cyberforums_Connect_Updater {
 	}
 
 	/**
-	 * Read cached metadata from transient without making any network request.
+	 * Respond to WordPress update checks for `Update URI: https://updates.wenpai.net`.
 	 *
-	 * @return array|null|false Cached array on positive hit, null on negative cache hit, false on cache miss.
+	 * @param array|object|false $update      Existing update payload.
+	 * @param array              $plugin_data Plugin header data.
+	 * @param string             $plugin_file Plugin basename.
+	 * @param array              $locales     Installed locales.
+	 * @return array|object|false
 	 */
-	public function get_cached_metadata() {
-		$cached = get_transient( self::TRANSIENT_KEY );
-		if ( ! is_array( $cached ) ) {
-			return false;
+	public function check_update( $update, $plugin_data, $plugin_file, $locales = array() ) {
+		if ( $plugin_file !== $this->basename ) {
+			return $update;
 		}
-		return ! empty( $cached['_error'] ) ? null : $cached;
+		if ( is_array( $update ) || is_object( $update ) ) {
+			return $update;
+		}
+		if ( $this->is_overridden() || $this->is_blocking_render_context() ) {
+			return $update;
+		}
+
+		$client = $this->get_client();
+		if ( null !== $client ) {
+			$data = is_array( $plugin_data ) ? $plugin_data : array();
+			if ( ! isset( $data['Version'] ) ) {
+				$data['Version'] = $this->version;
+			}
+			$res = $client->check_update( $update, $data, (string) $plugin_file, is_array( $locales ) ? $locales : array() );
+			if ( is_object( $res ) && ! empty( $res->package ) && ! self::is_allowed_package_url( (string) $res->package ) ) {
+				return $update;
+			}
+			return $res;
+		}
+
+		$meta = $this->fetch_legacy_metadata();
+		if ( empty( $meta ) || empty( $meta['version'] ) || empty( $meta['package'] ) ) {
+			return $update;
+		}
+
+		if ( ! self::is_allowed_package_url( $meta['package'] ) ) {
+			return $update;
+		}
+
+		if ( ! version_compare( $meta['version'], $this->version, '>' ) ) {
+			return $update;
+		}
+
+		return array(
+			'slug'         => self::SLUG,
+			'version'      => $meta['version'],
+			'url'          => ! empty( $meta['url'] ) ? $meta['url'] : self::HOME_URL,
+			'package'      => $meta['package'],
+			'tested'       => ! empty( $meta['tested'] ) ? $meta['tested'] : '',
+			'requires_php' => ! empty( $meta['requires_php'] ) ? $meta['requires_php'] : '7.4',
+		);
 	}
 
 	/**
-	 * Fetch and cache remote update metadata.
+	 * Provide plugin details modal metadata when requested via plugins_api.
 	 *
-	 * @param bool $force_refresh Bypass cache when true.
-	 * @return array|null
+	 * @param false|object|array $result Current result.
+	 * @param string             $action API action.
+	 * @param object             $args   Request arguments.
+	 * @return false|object|array
 	 */
-	public function get_remote_metadata( $force_refresh = false ) {
+	public function plugin_info( $result, $action, $args ) {
+		if ( 'plugin_information' !== $action || empty( $args->slug ) || self::SLUG !== $args->slug ) {
+			return $result;
+		}
+		if ( is_object( $result ) || is_array( $result ) ) {
+			return $result;
+		}
 		if ( $this->is_overridden() ) {
-			return null;
+			return $result;
 		}
 
-		if ( ! $force_refresh ) {
-			$cached = $this->get_cached_metadata();
-			if ( false !== $cached ) {
-				return $cached;
-			}
+		$client = $this->get_client();
+		if ( null !== $client ) {
+			return $client->plugin_info( $result, (string) $action, $args );
 		}
 
-		if ( $this->is_blocking_render_context() ) {
-			return null;
+		$meta = $this->fetch_legacy_metadata();
+		if ( empty( $meta ) || empty( $meta['version'] ) ) {
+			return $result;
 		}
 
-		$endpoint = apply_filters( 'cf_connect_updater_endpoint', self::METADATA_URL );
-		$endpoint = Cyberforums_Connect_Settings::validate_public_https_url( (string) $endpoint, '' );
-		if ( '' === $endpoint ) {
+		$info                = new stdClass();
+		$info->name          = ! empty( $meta['name'] ) ? $meta['name'] : 'Cyberforums Connect';
+		$info->slug          = self::SLUG;
+		$info->version       = $meta['version'];
+		$info->author        = ! empty( $meta['author'] ) ? $meta['author'] : '<a href="https://meta.cyberforums.com/">WenPai / Cyberforums</a>';
+		$info->homepage      = ! empty( $meta['url'] ) ? $meta['url'] : self::HOME_URL;
+		$info->tested        = ! empty( $meta['tested'] ) ? $meta['tested'] : '';
+		$info->requires_php  = ! empty( $meta['requires_php'] ) ? $meta['requires_php'] : '7.4';
+		$info->download_link = ( ! empty( $meta['package'] ) && self::is_allowed_package_url( $meta['package'] ) ) ? $meta['package'] : '';
+		$info->sections      = array(
+			'description' => ! empty( $meta['description'] ) ? wp_kses_post( $meta['description'] ) : '将 WordPress 站点与赛博论坛标准化对接。',
+			'changelog'   => ! empty( $meta['changelog'] ) ? wp_kses_post( $meta['changelog'] ) : '',
+		);
+
+		return $info;
+	}
+
+	private function ensure_core_loaded() {
+		if ( class_exists( '\WenPai\PluginCore\Updater\UpdaterClient' ) ) {
+			return;
+		}
+		$core_loader = dirname( __DIR__ ) . '/lib/wenpai-admin-ui/core/load.php';
+		if ( is_readable( $core_loader ) ) {
+			require_once $core_loader;
+		}
+	}
+
+	private function build_core_client() {
+		if ( ! class_exists( '\WenPai\PluginCore\Updater\UpdaterClient' ) ) {
 			return null;
+		}
+		$options = array(
+			'slug'            => self::SLUG,
+			'home_url'        => self::HOME_URL,
+			'api_url'         => self::API_URL,
+			'override_filter' => 'cf_connect_updater_override',
+		);
+		if ( defined( 'CF_CONNECT_DIR' ) ) {
+			$options['plugins_root'] = dirname( rtrim( (string) CF_CONNECT_DIR, '/\\' ) );
+		}
+		return new \WenPai\PluginCore\Updater\UpdaterClient( $this->basename, $this->version, $options );
+	}
+
+	/**
+	 * Fallback metadata fetch used only when PluginCore has not booted (legacy offline tests).
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function fetch_legacy_metadata() {
+		$cached = get_transient( self::TRANSIENT_KEY );
+		if ( is_array( $cached ) ) {
+			return isset( $cached['__negative'] ) ? array() : $cached;
 		}
 
 		$response = wp_safe_remote_get(
-			$endpoint,
+			self::METADATA_URL,
 			array(
-				'timeout'     => self::HTTP_TIMEOUT,
-				'redirection' => 0,
-				'headers'     => array(
+				'timeout'            => self::HTTP_TIMEOUT,
+				'redirection'        => 0,
+				'reject_unsafe_urls' => true,
+				'headers'            => array(
 					'Accept' => 'application/json',
 				),
 			)
 		);
 
 		if ( is_wp_error( $response ) ) {
-			set_transient( self::TRANSIENT_KEY, array( '_error' => true ), self::NEGATIVE_CACHE_TTL );
-			return null;
+			set_transient( self::TRANSIENT_KEY, array( '__negative' => 1 ), self::NEGATIVE_CACHE_TTL );
+			return array();
 		}
 
-		$status = (int) wp_remote_retrieve_response_code( $response );
-		if ( 200 !== $status ) {
-			set_transient( self::TRANSIENT_KEY, array( '_error' => true ), self::NEGATIVE_CACHE_TTL );
-			return null;
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 !== $code ) {
+			set_transient( self::TRANSIENT_KEY, array( '__negative' => 1 ), self::NEGATIVE_CACHE_TTL );
+			return array();
 		}
 
-		$body = wp_remote_retrieve_body( $response );
-		$data = json_decode( (string) $body, true );
-		if ( ! is_array( $data ) || empty( $data['version'] ) ) {
-			set_transient( self::TRANSIENT_KEY, array( '_error' => true ), self::NEGATIVE_CACHE_TTL );
-			return null;
+		$decoded = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		if ( ! is_array( $decoded ) || empty( $decoded['version'] ) ) {
+			set_transient( self::TRANSIENT_KEY, array( '__negative' => 1 ), self::NEGATIVE_CACHE_TTL );
+			return array();
 		}
 
-		$package_url = '';
-		if ( ! empty( $data['package'] ) && is_string( $data['package'] ) ) {
-			$package_url = $data['package'];
-		} elseif ( ! empty( $data['download_link'] ) && is_string( $data['download_link'] ) ) {
-			$package_url     = $data['download_link'];
-			$data['package'] = $package_url;
+		$package = ! empty( $decoded['package'] )
+			? (string) $decoded['package']
+			: ( ! empty( $decoded['download_link'] ) ? (string) $decoded['download_link'] : '' );
+
+		if ( '' === $package || ! self::is_allowed_package_url( $package ) ) {
+			set_transient( self::TRANSIENT_KEY, array( '__negative' => 1 ), self::NEGATIVE_CACHE_TTL );
+			return array();
 		}
 
-		if ( '' === $package_url || ! self::is_allowed_package_url( $package_url ) ) {
-			set_transient( self::TRANSIENT_KEY, array( '_error' => true ), self::NEGATIVE_CACHE_TTL );
-			return null;
-		}
+		$url = ! empty( $decoded['url'] )
+			? (string) $decoded['url']
+			: ( ! empty( $decoded['homepage'] ) ? (string) $decoded['homepage'] : self::HOME_URL );
 
-		$positive_ttl = 6 * ( defined( 'HOUR_IN_SECONDS' ) ? HOUR_IN_SECONDS : 3600 );
-		set_transient( self::TRANSIENT_KEY, $data, $positive_ttl );
-		return $data;
-	}
+		$sections    = isset( $decoded['sections'] ) && is_array( $decoded['sections'] ) ? $decoded['sections'] : array();
+		$description = ! empty( $decoded['description'] )
+			? (string) $decoded['description']
+			: ( ! empty( $sections['description'] ) ? (string) $sections['description'] : '' );
+		$changelog   = ! empty( $decoded['changelog'] )
+			? (string) $decoded['changelog']
+			: ( ! empty( $sections['changelog'] ) ? (string) $sections['changelog'] : '' );
 
-	/**
-	 * Respond to WordPress `update_plugins_updates.wenpai.net` filter.
-	 *
-	 * @param array|object|false $update      Existing update data.
-	 * @param array              $plugin_data Plugin headers.
-	 * @param string             $plugin_file Plugin basename.
-	 * @param array              $locales     Installed locales.
-	 * @return array|object|false
-	 */
-	public function check_update( $update, $plugin_data, $plugin_file, $locales = array() ) {
-		unset( $plugin_data, $locales );
-
-		if ( $plugin_file !== $this->basename ) {
-			return $update;
-		}
-
-		if ( is_array( $update ) || is_object( $update ) || $this->is_overridden() ) {
-			return $update;
-		}
-
-		$remote = $this->get_remote_metadata();
-		if ( ! is_array( $remote ) ) {
-			return $update;
-		}
-
-		$remote_version = sanitize_text_field( (string) $remote['version'] );
-		$package_url    = isset( $remote['package'] ) ? (string) $remote['package'] : '';
-
-		if ( ! self::is_allowed_package_url( $package_url ) ) {
-			return $update;
-		}
-
-		if ( ! version_compare( $remote_version, $this->version, '>' ) ) {
-			return $update;
-		}
-
-		$homepage = 'https://meta.cyberforums.com/';
-		if ( ! empty( $remote['url'] ) ) {
-			$homepage = esc_url_raw( (string) $remote['url'] );
-		} elseif ( ! empty( $remote['homepage'] ) ) {
-			$homepage = esc_url_raw( (string) $remote['homepage'] );
-		}
-
-		return array(
-			'slug'         => self::SLUG,
-			'plugin'       => $this->basename,
-			'version'      => $remote_version,
-			'new_version'  => $remote_version,
-			'url'          => '' !== $homepage ? $homepage : 'https://meta.cyberforums.com/',
-			'package'      => esc_url_raw( $package_url ),
-			'tested'       => isset( $remote['tested'] ) ? sanitize_text_field( (string) $remote['tested'] ) : '',
-			'requires_php' => isset( $remote['requires_php'] ) ? sanitize_text_field( (string) $remote['requires_php'] ) : '7.4',
+		$clean = array(
+			'name'         => ! empty( $decoded['name'] ) ? sanitize_text_field( (string) $decoded['name'] ) : 'Cyberforums Connect',
+			'version'      => sanitize_text_field( (string) $decoded['version'] ),
+			'url'          => esc_url_raw( $url ),
+			'package'      => esc_url_raw( $package ),
+			'tested'       => ! empty( $decoded['tested'] ) ? sanitize_text_field( (string) $decoded['tested'] ) : '',
+			'requires_php' => ! empty( $decoded['requires_php'] ) ? sanitize_text_field( (string) $decoded['requires_php'] ) : '7.4',
+			'author'       => ! empty( $decoded['author'] ) ? (string) $decoded['author'] : '',
+			'description'  => $description,
+			'changelog'    => $changelog,
 		);
-	}
 
-	/**
-	 * Provide plugin details modal data via `plugins_api`.
-	 *
-	 * @param false|object|array $result Existing result.
-	 * @param string             $action API action.
-	 * @param object             $args   Request args.
-	 * @return false|object|array
-	 */
-	public function plugin_info( $result, $action, $args ) {
-		if ( 'plugin_information' !== $action ) {
-			return $result;
-		}
-
-		if ( ! is_object( $args ) || empty( $args->slug ) || self::SLUG !== $args->slug ) {
-			return $result;
-		}
-
-		if ( is_object( $result ) || is_array( $result ) || $this->is_overridden() ) {
-			return $result;
-		}
-
-		$remote = $this->get_remote_metadata();
-		if ( ! is_array( $remote ) ) {
-			return $result;
-		}
-
-		$package_url = isset( $remote['package'] ) ? (string) $remote['package'] : '';
-		if ( ! self::is_allowed_package_url( $package_url ) ) {
-			return $result;
-		}
-
-		$homepage = 'https://meta.cyberforums.com/';
-		if ( ! empty( $remote['url'] ) ) {
-			$homepage = esc_url_raw( (string) $remote['url'] );
-		} elseif ( ! empty( $remote['homepage'] ) ) {
-			$homepage = esc_url_raw( (string) $remote['homepage'] );
-		}
-
-		$raw_sections = isset( $remote['sections'] ) && is_array( $remote['sections'] ) ? $remote['sections'] : array();
-		$desc_raw     = isset( $raw_sections['description'] )
-			? (string) $raw_sections['description']
-			: ( isset( $remote['description'] ) ? (string) $remote['description'] : '将 WordPress 站点与赛博论坛（Discourse）标准化对接。' );
-		$change_raw   = isset( $raw_sections['changelog'] )
-			? (string) $raw_sections['changelog']
-			: ( isset( $remote['changelog'] ) ? (string) $remote['changelog'] : '' );
-
-		$info                = new stdClass();
-		$info->name          = isset( $remote['name'] ) && '' !== trim( (string) $remote['name'] )
-			? sanitize_text_field( (string) $remote['name'] )
-			: 'Cyberforums Connect';
-		$info->slug          = self::SLUG;
-		$info->version       = sanitize_text_field( (string) $remote['version'] );
-		$info->author        = 'WenPai / Cyberforums';
-		$info->homepage      = '' !== $homepage ? $homepage : 'https://meta.cyberforums.com/';
-		$info->requires      = isset( $remote['requires'] ) ? sanitize_text_field( (string) $remote['requires'] ) : '6.0';
-		$info->tested        = isset( $remote['tested'] ) ? sanitize_text_field( (string) $remote['tested'] ) : '';
-		$info->requires_php  = isset( $remote['requires_php'] ) ? sanitize_text_field( (string) $remote['requires_php'] ) : '7.4';
-		$info->download_link = esc_url_raw( $package_url );
-		$info->sections      = array(
-			'description' => wp_kses_post( $desc_raw ),
-			'changelog'   => wp_kses_post( $change_raw ),
-		);
-		$info->external      = true;
-
-		return $info;
+		set_transient( self::TRANSIENT_KEY, $clean, 6 * HOUR_IN_SECONDS );
+		return $clean;
 	}
 }
