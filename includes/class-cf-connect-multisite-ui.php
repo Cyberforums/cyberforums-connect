@@ -328,15 +328,18 @@ if ( ! class_exists( 'Cyberforums_Connect_Multisite_UI', false ) ) {
 						)
 					)
 					: '<input id="cf_connect_network_enabled" type="checkbox" name="cf_connect_network_enabled" value="1"' . checked( $net_enabled, true, false ) . ' />';
-				Wenpai_Admin_UI::row(
-					array(
-						'icon'         => 'globe',
-						'icon_style'   => 'bare',
-						'title'        => '启用文派多站点统一默认配置',
-						'desc'         => '开启后各子站自动继承网络后台默认配置；未锁定的字段仍允许子站管理员按需覆盖。',
-						'control_html' => $switch_ctl,
+				$net_tip = method_exists( 'Wenpai_Admin_UI', 'tip_html' )
+					? Wenpai_Admin_UI::tip_html(
+						array(
+							'text'  => '开启后各子站自动继承网络后台默认配置；未锁定的字段仍允许子站管理员按需覆盖。',
+							'label' => '查看「启用文派多站点统一默认配置」说明',
+						)
 					)
-				);
+					: '';
+				echo '<div class="wenpai-field wenpai-field--toggle field wenpai-field--row wenpai-field--center">'
+					. '<div class="field-label"><label class="wenpai-field__label" for="cf_connect_network_enabled">启用文派多站点统一默认配置</label>' . $net_tip . '</div>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside kit helper.
+					. '<div class="field-ctl">' . $switch_ctl . '</div>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside kit helper.
+					. '</div>';
 				if ( method_exists( 'Wenpai_Admin_UI', 'network_hide_subsite_menu_row' ) ) {
 					Wenpai_Admin_UI::network_hide_subsite_menu_row(
 						array(
@@ -346,16 +349,36 @@ if ( ! class_exists( 'Cyberforums_Connect_Multisite_UI', false ) ) {
 				}
 			}
 
-			echo '<div class="field"><label>全网锁定字段清单</label><div class="wenpai-checkgroup">';
-			foreach ( $catalog as $opt_key => $meta ) {
-				$is_checked = in_array( $opt_key, $locked_keys, true );
-				echo '<label class="wenpai-checkgroup__item">';
-				echo '<input type="checkbox" name="_wenpai_locked_keys[]" value="' . esc_attr( $opt_key ) . '" ' . checked( $is_checked, true, false ) . ' />';
-				echo '<span class="wenpai-checkgroup__label">' . esc_html( $meta['label'] ) . '</span>';
-				echo '<span class="wenpai-checkgroup__meta">' . esc_html( $meta['meta'] ) . '</span>';
-				echo '</label>';
+			if ( $has_ui && method_exists( 'Wenpai_Admin_UI', 'multisite_lock_picker_html' ) ) {
+				$picker_items = array();
+				foreach ( $catalog as $opt_key => $meta ) {
+					$picker_items[ $opt_key ] = array(
+						'label' => $meta['label'],
+						'group' => $meta['meta'],
+					);
+				}
+				$picker_html = Wenpai_Admin_UI::multisite_lock_picker_html(
+					array(
+						'id'                 => 'cf-connect-lock-picker',
+						'name'               => '_wenpai_locked_keys[]',
+						'items'              => $picker_items,
+						'selected'           => $locked_keys,
+						'search_placeholder' => '筛选配置项名称或分组',
+						'columns'            => 2,
+					)
+				);
+				echo '<div class="wenpai-field field wenpai-field--row">'
+					. '<div class="field-label"><label class="wenpai-field__label" for="cf-connect-lock-picker-search">全网锁定字段清单</label></div>'
+					. '<div class="field-ctl">' . $picker_html . '</div>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped inside kit helper.
+					. '</div>';
+			} else {
+				echo '<div class="field"><div class="field-label">全网锁定字段清单</div><div class="field-ctl">';
+				foreach ( $catalog as $opt_key => $meta ) {
+					$is_checked = in_array( $opt_key, $locked_keys, true );
+					echo '<label class="chk"><input type="checkbox" name="_wenpai_locked_keys[]" value="' . esc_attr( $opt_key ) . '" ' . checked( $is_checked, true, false ) . ' /><span>' . esc_html( $meta['label'] ) . '</span></label>';
+				}
+				echo '</div></div>';
 			}
-			echo '</div></div>';
 			if ( $has_ui ) {
 				Wenpai_Admin_UI::card_foot(
 					array(
