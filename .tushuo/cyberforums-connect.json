@@ -1,0 +1,156 @@
+{
+  "name": "cyberforums-connect",
+  "title": "赛博论坛连接（Cyberforums Connect）快速上手与配置教程",
+  "plugin": "cyberforums-connect",
+  "preset": "tutorial",
+  "wpAdminPath": "options-general.php?page=cyberforums-connect&tab=general",
+  "readyWait": 800,
+  "setup": [
+    {
+      "waitFor": ".wenpai-app",
+      "timeout": 10000
+    }
+  ],
+  "shots": [
+    {
+      "name": "general",
+      "title": "配置赛博论坛主站地址与独立模块开关",
+      "caption": "在基础与开关页签填写公网 HTTPS 社区地址，并按站点需求独立启用评论挂载、帖子聚合或轻反馈。",
+      "do": [
+        {
+          "waitFor": "#cf_connect_forum_url",
+          "timeout": 10000
+        }
+      ],
+      "marks": [
+        {
+          "n": 1,
+          "sel": "#cf_connect_forum_url",
+          "label": "填写公开 HTTPS 论坛主站地址（自动拦截内网地址）"
+        },
+        {
+          "n": 2,
+          "sel": "#cf_connect_comments_enabled",
+          "label": "开启文章与产品页社区评论挂载"
+        },
+        {
+          "n": 3,
+          "sel": "#cf_connect_feed_enabled",
+          "label": "启用社区帖子聚合短代码与区块"
+        }
+      ]
+    },
+    {
+      "name": "content",
+      "title": "设置评论挂载模式与社区帖子聚合缓存",
+      "caption": "切换至评论与聚合页签，配置产品或分类板块映射表，并调整本地聚合缓存时长。",
+      "do": [
+        {
+          "click": "a[href*=\"tab=content\"]"
+        },
+        {
+          "waitFor": "#cf_connect_comments_mode",
+          "timeout": 10000
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "marks": [
+        {
+          "n": 1,
+          "sel": "#cf_connect_comments_mode",
+          "label": "选择产品评论挂件或 Discourse 原生嵌入模式"
+        },
+        {
+          "n": 2,
+          "sel": "#cf_connect_comments_category_map",
+          "label": "配置产品标识与社区板块 ID 的映射规则"
+        },
+        {
+          "n": 3,
+          "sel": "#cf_connect_feed_cache_ttl",
+          "label": "设定社区帖子本地缓存秒数以降低回源频次"
+        }
+      ]
+    },
+    {
+      "name": "feedback-and-sso",
+      "title": "配置轻反馈入口、品牌白标与统一登录地址",
+      "caption": "在反馈与身份页签设置默认发帖板块、按钮文案与可选统一登录入口，敏感接入地址在截图中自动脱敏。",
+      "do": [
+        {
+          "click": "a[href*=\"tab=feedback\"]"
+        },
+        {
+          "waitFor": "#cf_connect_feedback_category_id",
+          "timeout": 10000
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "marks": [
+        {
+          "n": 1,
+          "sel": "#cf_connect_feedback_category_id",
+          "label": "指定轻反馈按钮默认跳转的论坛板块 ID"
+        },
+        {
+          "n": 2,
+          "sel": "#cf_connect_feedback_label",
+          "label": "自定义前台轻反馈入口按钮文案"
+        },
+        {
+          "n": 3,
+          "sel": "#cf_connect_whitelabel",
+          "label": "按需开启白标模式隐藏官方外链"
+        }
+      ],
+      "masks": [
+        {
+          "sel": "#cf_connect_whitelabel_feedback_url",
+          "style": "blur"
+        },
+        {
+          "sel": "#cf_connect_deerlogin_sso_url",
+          "style": "blur"
+        }
+      ]
+    },
+    {
+      "name": "help-and-privacy",
+      "title": "隐私优先的匿名统计开关与文派文档入口",
+      "caption": "在帮助与生态页签查看零凭据诊断摘要，匿名使用情况统计默认关闭，文档链接统一指向文派文档中心。",
+      "do": [
+        {
+          "click": "a[href*=\"tab=help\"]"
+        },
+        {
+          "waitFor": "[data-wenpai-telemetry-card=\"1\"]",
+          "timeout": 10000
+        },
+        {
+          "wait": 300
+        }
+      ],
+      "marks": [
+        {
+          "n": 1,
+          "sel": "[data-wenpai-telemetry-card=\"1\"]",
+          "label": "按需开启或保持关闭匿名统计（默认关闭、零个人数据）"
+        },
+        {
+          "n": 2,
+          "sel": "a[href*=\"wpcy.com/document\"]",
+          "label": "打开文派官方文档中心查阅对接指南"
+        },
+        {
+          "n": 3,
+          "sel": ".wenpai-help-diagnostics, .wenpai-help-page",
+          "label": "一键复制脱敏连接环境诊断摘要"
+        }
+      ]
+    }
+  ]
+}

@@ -52,7 +52,14 @@ class Cyberforums_Connect_Ecosystem {
 	 *
 	 * @var string
 	 */
-	const DEFAULT_DOCS_URL = 'https://meta.cyberforums.com/c/cyberforums/14';
+	const DEFAULT_DOCS_URL = 'https://wpcy.com/document';
+
+	/**
+	 * Default forum category URL.
+	 *
+	 * @var string
+	 */
+	const DEFAULT_FORUM_CATEGORY_URL = 'https://meta.cyberforums.com/c/cyberforums/14';
 
 	/**
 	 * Official upstream domain suffixes stripped when white-label link hiding is active.
@@ -168,7 +175,7 @@ class Cyberforums_Connect_Ecosystem {
 				return $built;
 			}
 		}
-		return self::DEFAULT_DOCS_URL;
+		return self::DEFAULT_FORUM_CATEGORY_URL;
 	}
 
 	/**
@@ -411,7 +418,7 @@ class Cyberforums_Connect_Ecosystem {
 	 * @param Cyberforums_Connect_Settings $settings Settings service.
 	 * @return void
 	 */
-	public static function render_help_tab( Cyberforums_Connect_Settings $settings ) {
+	public static function render_help_tab( Cyberforums_Connect_Settings $settings, $is_network = false ) {
 		$display    = self::display_meta( $settings );
 		$whitelabel = (bool) ( $display['whitelabel'] || $display['hide_links'] );
 		$version    = defined( 'CF_CONNECT_VERSION' ) ? (string) CF_CONNECT_VERSION : '1.1.1';
@@ -445,8 +452,11 @@ PHP: " . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
 		Wenpai_Admin_UI::help_page(
 			array(
 				'slug'        => self::SLUG,
-				'whitelabel'  => $whitelabel,
-				'quick_links' => $quick_links,
+				'whitelabel'       => $whitelabel,
+				'telemetry_opt_in' => class_exists( 'Cyberforums_Connect_Telemetry', false )
+					? Cyberforums_Connect_Telemetry::help_page_config( $display, (bool) $is_network )
+					: null,
+				'quick_links'      => $quick_links,
 				'faq_title'   => '常见问题与对接指南',
 				'groups'      => array(
 					array(
