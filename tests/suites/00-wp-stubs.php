@@ -413,3 +413,23 @@ if ( ! function_exists( 'wp_kses_allowed_html' ) ) {
 		return array();
 	}
 }
+
+if ( ! function_exists( 'settings_fields' ) ) {
+	function settings_fields( $group ) { echo '<input type="hidden" name="option_page" value="' . esc_attr( $group ) . '" />'; }
+}
+
+if ( ! function_exists( 'checked' ) ) {
+	function checked( $checked, $current = true, $display = true ) {
+		$res = ( (string) $checked === (string) $current ) ? ' checked="checked"' : '';
+		if ( $display ) { echo $res; }
+		return $res;
+	}
+}
+
+if ( ! function_exists( 'selected' ) ) {
+	function selected( $selected, $current = true, $display = true ) {
+		$res = ( (string) $selected === (string) $current ) ? ' selected="selected"' : '';
+		if ( $display ) { echo $res; }
+		return $res;
+	}
+}

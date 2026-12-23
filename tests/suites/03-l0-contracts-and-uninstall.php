@@ -264,3 +264,131 @@ ob_start();
 Cyberforums_Connect_Ecosystem::render_help_tab( $cf_settings_l0 );
 $cf_wl_help = (string) ob_get_clean();
 assert_true( false === strpos( $cf_wl_help, 'meta.cyberforums.com' ) && false === strpos( $cf_wl_help, 'wpcy.com' ), 'render_help_tab auto-hides official links under white-label' );
+
+
+// -----------------------------------------------------------------------------
+// Wave-7 S2 Native unlock_gate() & Server-Side wp-china-yes Guard
+// -----------------------------------------------------------------------------
+CF_Test_WP_Mock::reset();
+if ( function_exists( 'wenpai_admin_ui_boot' ) ) {
+	wenpai_admin_ui_boot();
+}
+$cf_s2 = new Cyberforums_Connect_Settings();
+update_option(
+	Cyberforums_Connect_Settings::OPTION_KEY,
+	array(
+		'forum_url'               => 'https://meta.cyberforums.com',
+		'comments_enabled'        => true,
+		'feed_enabled'            => true,
+		'feedback_enabled'        => true,
+		'oidc_bridge_enabled'     => false,
+		'whitelabel'              => false,
+		'whitelabel_feedback_url' => '',
+		'deerlogin_sso_url'       => 'https://sso.deerlogin.com',
+	)
+);
+
+// 1. Locked state: wp-china-yes inactive renders locked unlock_gate + disabled controls.
+add_filter( 'wenpai_is_wp_china_yes_active', static function () { return false; } );
+$_GET = array( 'page' => Cyberforums_Connect_Settings::PAGE_SLUG, 'tab' => 'feedback' );
+ob_start();
+$cf_s2->render_page( false );
+$cf_fb_locked = (string) ob_get_clean();
+assert_true(
+	false !== strpos( $cf_fb_locked, 'data-wenpai-unlock-gate="wp-china-yes"' ) && false !== strpos( $cf_fb_locked, 'data-wenpai-unlock-state="locked"' ),
+	'S2 locked feedback tab renders native wp-china-yes unlock_gate'
+);
+assert_true( 1 === preg_match( '/id="cf_connect_whitelabel"[^>]*disabled/', $cf_fb_locked ), 'S2 locked feedback tab disables whitelabel switch' );
+assert_true( 1 === preg_match( '/id="cf_connect_whitelabel_feedback_url"[^>]*disabled/', $cf_fb_locked ), 'S2 locked feedback tab disables whitelabel_feedback_url input' );
+assert_true( 1 === preg_match( '/id="cf_connect_deerlogin_sso_url"[^>]*disabled/', $cf_fb_locked ), 'S2 locked feedback tab disables deerlogin_sso_url input' );
+
+$_GET = array( 'page' => Cyberforums_Connect_Settings::PAGE_SLUG, 'tab' => 'general' );
+ob_start();
+$cf_s2->render_page( false );
+$cf_gen_locked = (string) ob_get_clean();
+assert_true( 1 === preg_match( '/id="cf_connect_oidc_bridge_enabled"[^>]*disabled/', $cf_gen_locked ), 'S2 locked general tab disables oidc_bridge_enabled switch' );
+
+// 2. Server-side bypass guard: forged POST rejected & stored values preserved; free options remain writable.
+$forged_fb = $cf_s2->sanitize(
+	array(
+		'_active_tab'             => 'feedback',
+		'feedback_label'          => '社区讨论',
+		'whitelabel'              => '1',
+		'whitelabel_feedback_url' => 'https://agency.example.com/feedback',
+		'deerlogin_sso_url'       => 'https://sso.agency.example.com',
+	)
+);
+assert_same( '社区讨论', $forged_fb['feedback_label'], 'S2 locked: free feedback_label stays writable' );
+assert_same( false, $forged_fb['whitelabel'], 'S2 locked: forged whitelabel=1 rejected' );
+assert_same( '', $forged_fb['whitelabel_feedback_url'], 'S2 locked: forged whitelabel_feedback_url rejected' );
+assert_same( 'https://sso.deerlogin.com', $forged_fb['deerlogin_sso_url'], 'S2 locked: forged deerlogin_sso_url rejected' );
+
+$forged_gen = $cf_s2->sanitize(
+	array(
+		'_active_tab'         => 'general',
+		'forum_url'           => 'https://meta.cyberforums.com',
+		'comments_enabled'    => '1',
+		'oidc_bridge_enabled' => '1',
+	)
+);
+assert_same( false, $forged_gen['oidc_bridge_enabled'], 'S2 locked: forged oidc_bridge_enabled=1 rejected' );
+
+// 3. Unlocked state: active filter unlocks gate, enables inputs, and allows saving gated options.
+CF_Test_WP_Mock::$filters['wenpai_is_wp_china_yes_active'] = array();
+add_filter( 'wenpai_is_wp_china_yes_active', static function () { return true; } );
+$_GET = array( 'page' => Cyberforums_Connect_Settings::PAGE_SLUG, 'tab' => 'feedback' );
+ob_start();
+$cf_s2->render_page( false );
+$cf_fb_unlocked = (string) ob_get_clean();
+assert_true(
+	false !== strpos( $cf_fb_unlocked, 'data-wenpai-unlock-state="unlocked"' ) && false !== strpos( $cf_fb_unlocked, '已联动' ),
+	'S2 unlocked feedback tab renders unlocked state and 已联动 pill'
+);
+assert_true( 0 === preg_match( '/id="cf_connect_whitelabel"[^>]*disabled/', $cf_fb_unlocked ), 'S2 unlocked feedback tab enables whitelabel switch' );
+assert_true( 0 === preg_match( '/id="cf_connect_deerlogin_sso_url"[^>]*disabled/', $cf_fb_unlocked ), 'S2 unlocked feedback tab enables deerlogin_sso_url input' );
+
+$unlocked_fb = $cf_s2->sanitize(
+	array(
+		'_active_tab'             => 'feedback',
+		'whitelabel'              => '1',
+		'whitelabel_feedback_url' => 'https://agency.example.com/feedback',
+		'deerlogin_sso_url'       => 'https://sso.agency.example.com',
+	)
+);
+assert_same( true, $unlocked_fb['whitelabel'], 'S2 unlocked: whitelabel saves cleanly' );
+assert_same( 'https://agency.example.com/feedback', $unlocked_fb['whitelabel_feedback_url'], 'S2 unlocked: whitelabel_feedback_url saves cleanly' );
+assert_same( 'https://sso.agency.example.com', $unlocked_fb['deerlogin_sso_url'], 'S2 unlocked: deerlogin_sso_url saves cleanly' );
+
+$unlocked_gen = $cf_s2->sanitize(
+	array(
+		'_active_tab'         => 'general',
+		'forum_url'           => 'https://meta.cyberforums.com',
+		'oidc_bridge_enabled' => '1',
+	)
+);
+assert_same( true, $unlocked_gen['oidc_bridge_enabled'], 'S2 unlocked: oidc_bridge_enabled saves cleanly' );
+
+// 4. White-label hides wpcy.com and wenpai.org links in unlock_gate.
+CF_Test_WP_Mock::$filters['wenpai_is_wp_china_yes_active'] = array();
+add_filter( 'wenpai_is_wp_china_yes_active', static function () { return false; } );
+add_filter(
+	'wenpai_plugin_display',
+	static function ( $display, $slug ) {
+		if ( 'cyberforums-connect' === $slug ) {
+			$display['whitelabel'] = true;
+			$display['hide_links'] = true;
+		}
+		return $display;
+	},
+	10,
+	2
+);
+$_GET = array( 'page' => Cyberforums_Connect_Settings::PAGE_SLUG, 'tab' => 'feedback' );
+ob_start();
+$cf_s2->render_page( false );
+$cf_fb_wl = (string) ob_get_clean();
+assert_true(
+	false === strpos( $cf_fb_wl, 'wpcy.com' ) && false === strpos( $cf_fb_wl, 'wenpai.org' ),
+	'S2 white-label feedback tab hides wpcy.com and wenpai.org links'
+);
+CF_Test_WP_Mock::reset();

@@ -227,6 +227,23 @@ trait Cyberforums_Connect_Settings_Validation_Trait {
 	}
 
 	/**
+	 * Check whether WP-China-Yes is active for S2 unlock gate server-side guards.
+	 *
+	 * @return bool
+	 */
+	public static function is_wpcy_active() {
+		if ( class_exists( 'Wenpai_Admin_UI', false ) && method_exists( 'Wenpai_Admin_UI', 'is_required_plugin_active' ) ) {
+			return (bool) Wenpai_Admin_UI::is_required_plugin_active( 'wp-china-yes' );
+		}
+		$active = false;
+		if ( function_exists( 'apply_filters' ) ) {
+			$active = (bool) apply_filters( 'wenpai_is_wp-china-yes_active', $active, 'wp-china-yes', array() );
+			$active = (bool) apply_filters( 'wenpai_is_wp_china_yes_active', $active, 'wp-china-yes', array() );
+		}
+		return $active;
+	}
+
+	/**
 	 * Unified settings sanitizer.
 	 *
 	 * @param mixed $input Raw option input.
@@ -238,9 +255,11 @@ trait Cyberforums_Connect_Settings_Validation_Trait {
 			return $defaults;
 		}
 
-		$active_tab = isset( $input['_active_tab'] ) ? sanitize_key( (string) $input['_active_tab'] ) : '';
-		$is_tabbed  = in_array( $active_tab, array( 'general', 'content', 'feedback' ), true );
-		$output     = $is_tabbed ? $this->get_all( (bool) $as_network ) : $defaults;
+		$prev        = $this->get_all( (bool) $as_network );
+		$wpcy_active = self::is_wpcy_active();
+		$active_tab  = isset( $input['_active_tab'] ) ? sanitize_key( (string) $input['_active_tab'] ) : '';
+		$is_tabbed   = in_array( $active_tab, array( 'general', 'content', 'feedback' ), true );
+		$output      = $is_tabbed ? $prev : $defaults;
 
 		if ( ! $is_tabbed || 'general' === $active_tab ) {
 			$output['forum_url'] = self::validate_public_https_url(
@@ -251,7 +270,9 @@ trait Cyberforums_Connect_Settings_Validation_Trait {
 			$output['comments_enabled']    = ! empty( $input['comments_enabled'] );
 			$output['feed_enabled']        = ! empty( $input['feed_enabled'] );
 			$output['feedback_enabled']    = ! empty( $input['feedback_enabled'] );
-			$output['oidc_bridge_enabled'] = ! empty( $input['oidc_bridge_enabled'] );
+			$output['oidc_bridge_enabled'] = $wpcy_active
+				? ! empty( $input['oidc_bridge_enabled'] )
+				: ! empty( $prev['oidc_bridge_enabled'] );
 		}
 
 		if ( ! $is_tabbed || 'content' === $active_tab ) {
@@ -307,18 +328,23 @@ trait Cyberforums_Connect_Settings_Validation_Trait {
 			$output['feedback_label'] = '' !== $label ? $label : $defaults['feedback_label'];
 
 			$output['feedback_auto_append']     = ! empty( $input['feedback_auto_append'] );
-			$output['whitelabel']               = ! empty( $input['whitelabel'] );
 			$output['delete_data_on_uninstall'] = ! empty( $input['delete_data_on_uninstall'] );
 
-			$raw_wl_url                        = isset( $input['whitelabel_feedback_url'] ) ? trim( (string) $input['whitelabel_feedback_url'] ) : '';
-			$output['whitelabel_feedback_url'] = '' !== $raw_wl_url
-				? self::validate_public_https_url( $raw_wl_url, '' )
-				: '';
-
-			$output['deerlogin_sso_url'] = self::validate_public_https_url(
-				isset( $input['deerlogin_sso_url'] ) ? (string) $input['deerlogin_sso_url'] : '',
-				$defaults['deerlogin_sso_url']
-			);
+			if ( $wpcy_active ) {
+				$output['whitelabel']              = ! empty( $input['whitelabel'] );
+				$raw_wl_url                        = isset( $input['whitelabel_feedback_url'] ) ? trim( (string) $input['whitelabel_feedback_url'] ) : '';
+				$output['whitelabel_feedback_url'] = '' !== $raw_wl_url
+					? self::validate_public_https_url( $raw_wl_url, '' )
+					: '';
+				$output['deerlogin_sso_url']       = self::validate_public_https_url(
+					isset( $input['deerlogin_sso_url'] ) ? (string) $input['deerlogin_sso_url'] : '',
+					$defaults['deerlogin_sso_url']
+				);
+			} else {
+				$output['whitelabel']              = ! empty( $prev['whitelabel'] );
+				$output['whitelabel_feedback_url'] = isset( $prev['whitelabel_feedback_url'] ) ? (string) $prev['whitelabel_feedback_url'] : '';
+				$output['deerlogin_sso_url']       = isset( $prev['deerlogin_sso_url'] ) ? (string) $prev['deerlogin_sso_url'] : $defaults['deerlogin_sso_url'];
+			}
 		}
 
 		if ( ! $as_network && class_exists( 'Cyberforums_Connect_Multisite_Store', false ) ) {

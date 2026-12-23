@@ -180,6 +180,9 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 		$ms_ro   = static function ( string $key ) use ( $is_net ): string {
 			return ( class_exists( 'Cyberforums_Connect_Multisite_UI', false ) && Cyberforums_Connect_Multisite_UI::is_field_readonly( $key, $is_net ) ) ? ' disabled="disabled"' : '';
 		};
+		$wpcy_ok = self::is_wpcy_active();
+		$wpcy_ro = $wpcy_ok ? '' : ' disabled="disabled"';
+		$wl_hide = ! empty( $shell['whitelabel'] );
 		if ( class_exists( 'Cyberforums_Connect_Multisite_UI', false ) ) {
 			Cyberforums_Connect_Multisite_UI::render_scope_banner( $is_net, Cyberforums_Connect_Multisite_Store::tab_keys( $tab ), $tab );
 		}
@@ -248,16 +251,17 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 							<span></span>
 						</label>
 					</div>
-					<div class="simple-row">
+					<div class="simple-row<?php echo $wpcy_ok ? '' : ' is-disabled'; ?>" data-wenpai-requires-plugin="wp-china-yes" data-wenpai-plugin-locked="<?php echo $wpcy_ok ? '0' : '1'; ?>">
 						<div class="simple-row-text">
 							<label for="cf_connect_oidc_bridge_enabled">身份桥接接口（可选）<?php echo $ms_meta( 'oidc_bridge_enabled' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
-							<p class="d">默认关闭；开启后向主题与扩展提供 <code>cf_connect_login_url()</code> 辅助函数。</p>
+							<p class="d">默认关闭；开启后协同文派通行证向主题与扩展提供 <code>cf_connect_login_url()</code> 跨站统一登录接口。</p>
 						</div>
 						<label class="switch">
-							<input id="cf_connect_oidc_bridge_enabled" type="checkbox" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[oidc_bridge_enabled]" value="1" <?php checked( ! empty( $s['oidc_bridge_enabled'] ) ); ?> />
+							<input id="cf_connect_oidc_bridge_enabled" type="checkbox" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[oidc_bridge_enabled]" value="1" <?php checked( ! empty( $s['oidc_bridge_enabled'] ) ); ?><?php echo $wpcy_ro; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> />
 							<span></span>
 						</label>
 					</div>
+					<?php if ( class_exists( 'Wenpai_Admin_UI', false ) ) { Wenpai_Admin_UI::unlock_gate( array( 'requires_plugin' => 'wp-china-yes', 'feature_title' => '文派通行证跨站统一登录协同', 'feature_desc' => '启用文派叶子后解锁跨站统一登录与全套白标继承；公开社区评论、帖子聚合与常规反馈始终免费。', 'inline' => true, 'whitelabel' => $wl_hide ) ); } ?>
 					<div class="card-foot start">
 						<button type="submit" class="btn btn-primary">保存设置</button>
 					</div>
@@ -405,44 +409,34 @@ trait Cyberforums_Connect_Settings_Admin_UI_Trait {
 							<span></span>
 						</label>
 					</div>
-					<div class="simple-row">
+					<div class="simple-row<?php echo $wpcy_ok ? '' : ' is-disabled'; ?>" data-wenpai-requires-plugin="wp-china-yes" data-wenpai-plugin-locked="<?php echo $wpcy_ok ? '0' : '1'; ?>">
 						<div class="simple-row-text">
 							<label for="cf_connect_whitelabel">启用白标模式<?php echo $ms_meta( 'whitelabel' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
 							<p class="d">开启且未填写自定义反馈地址时，自动隐藏赛博论坛反馈链接。</p>
 						</div>
 						<label class="switch">
-							<input id="cf_connect_whitelabel" type="checkbox" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[whitelabel]" value="1" <?php checked( ! empty( $s['whitelabel'] ) ); ?> />
+							<input id="cf_connect_whitelabel" type="checkbox" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[whitelabel]" value="1" <?php checked( ! empty( $s['whitelabel'] ) ); ?><?php echo $wpcy_ro; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> />
 							<span></span>
 						</label>
 					</div>
-					<div class="field">
+					<div class="field<?php echo $wpcy_ok ? '' : ' is-disabled'; ?>" data-wenpai-requires-plugin="wp-china-yes" data-wenpai-plugin-locked="<?php echo $wpcy_ok ? '0' : '1'; ?>">
 						<label for="cf_connect_whitelabel_feedback_url">白标自定义反馈地址（可选）</label>
-						<input
-							id="cf_connect_whitelabel_feedback_url"
-							type="url"
-							name="<?php echo esc_attr( self::OPTION_KEY ); ?>[whitelabel_feedback_url]"
-							value="<?php echo esc_attr( $s['whitelabel_feedback_url'] ); ?>"
-							placeholder="https://support.example.com/feedback"
-						/>
+						<input id="cf_connect_whitelabel_feedback_url" type="url" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[whitelabel_feedback_url]" value="<?php echo esc_attr( $s['whitelabel_feedback_url'] ); ?>" placeholder="https://support.example.com/feedback"<?php echo $wpcy_ro; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> />
 					</div>
+					<?php if ( class_exists( 'Wenpai_Admin_UI', false ) ) { Wenpai_Admin_UI::unlock_gate( array( 'requires_plugin' => 'wp-china-yes', 'feature_title' => '全套白标继承与自定义反馈入口', 'feature_desc' => '启用文派叶子后解锁白标隐藏与自定义反馈入口配置；常规社区反馈按钮始终免费。', 'inline' => true, 'whitelabel' => $wl_hide ) ); } ?>
 				</section>
 
 				<section class="card">
 					<div class="card-head">
 						<div class="card-head-text">
 							<h2>身份桥接设置</h2>
-							<p>预留 DeerLogin OIDC 统一登录地址，供主题或扩展按需调用。</p>
+							<p>协同文派通行证与 DeerLogin OIDC 统一登录地址，供主题或扩展按需调用。</p>
 						</div>
 					</div>
-					<div class="field">
+					<div class="field<?php echo $wpcy_ok ? '' : ' is-disabled'; ?>" data-wenpai-requires-plugin="wp-china-yes" data-wenpai-plugin-locked="<?php echo $wpcy_ok ? '0' : '1'; ?>">
 						<label for="cf_connect_deerlogin_sso_url">DeerLogin 统一登录地址<?php echo $ms_meta( 'deerlogin_sso_url' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></label>
-						<input
-							id="cf_connect_deerlogin_sso_url"
-							type="url"
-							name="<?php echo esc_attr( self::OPTION_KEY ); ?>[deerlogin_sso_url]"
-							value="<?php echo esc_attr( $s['deerlogin_sso_url'] ); ?>"
-							placeholder="https://sso.deerlogin.com"
-						/>
+						<input id="cf_connect_deerlogin_sso_url" type="url" name="<?php echo esc_attr( self::OPTION_KEY ); ?>[deerlogin_sso_url]" value="<?php echo esc_attr( $s['deerlogin_sso_url'] ); ?>" placeholder="https://sso.deerlogin.com"<?php echo $wpcy_ro; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?> />
+						<?php if ( class_exists( 'Wenpai_Admin_UI', false ) ) { Wenpai_Admin_UI::unlock_gate( array( 'requires_plugin' => 'wp-china-yes', 'feature_title' => '文派通行证跨站统一登录协同', 'feature_desc' => '启用文派叶子后解锁跨站统一登录地址定制与白标协同。', 'inline' => true, 'whitelabel' => $wl_hide ) ); } ?>
 						<p class="d">仅在开启「身份桥接接口」后供主题或扩展调用 <code>cf_connect_login_url()</code>。</p>
 					</div>
 					<div class="simple-row">
