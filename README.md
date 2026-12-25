@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".wordpress-org/og-1200x630-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".wordpress-org/og-1200x630.png">
+    <img alt="赛博论坛连接器（CyberForums Connect）" src=".wordpress-org/og-1200x630.png" width="100%">
+  </picture>
+</p>
+
 # Cyberforums Connect
 
 将 WordPress 站点与赛博论坛（Discourse）标准化对接的轻量开源插件，提供评论挂载、社区帖子聚合、轻反馈入口与可选身份桥接四个彼此独立的模块。
